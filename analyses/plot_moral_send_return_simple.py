@@ -49,7 +49,7 @@ from analyses._shared import configure_matplotlib  # noqa: E402
 from analyses import moral_carryover as mc  # noqa: E402
 
 # Per corpus: output folder, the family left out (sends at the ceiling whatever it reads)
-# and the models named in the title.
+# and the models it covers (printed).
 SETUP = {
     "september_n10": (ROOT / "docs/figures/moral_send_return_simple_20261007", "Gemini",
                       "Sonnet 4.5 and GPT-5 Nano", {"coop": 0.25, "coop_vs_own_avg": -0.35}),
@@ -58,7 +58,13 @@ SETUP = {
 }
 MIN_LABEL_DECISIONS = 50  # a label read fewer times than this in a role gets no line (frontier 'be cautious')
 MIN_RUNS = 5
-ROLES = (("investor", "amount sent / 5"), ("trustee", "share of the pot returned"))
+# y-axis label per (row, role); no titles, so the labels say what each panel shows.
+# Returns are returned / received (the amount the receiver got after multiplication and noise).
+YLABELS = {("coop", "investor"): "sent (share of \\$5)",
+           ("coop", "trustee"): "returned (share of amount received)",
+           ("coop_vs_own_avg", "investor"): "sent, vs own average",
+           ("coop_vs_own_avg", "trustee"): "returned, vs own average"}
+ROLES = ("investor", "trustee")
 
 
 def per_round(d: pd.DataFrame, value: str) -> pd.DataFrame:
@@ -100,16 +106,12 @@ def main() -> None:
 
     configure_matplotlib()
     fig, axes = plt.subplots(2, 2, figsize=(10, 6.6), sharex=True, layout="constrained")
-    rows = (("coop", "What players did"),
-            ("coop_vs_own_avg", "Same player compared with itself\n(move minus its own average)"))
-    dropped = set()
-    for i, (measure, ylabel) in enumerate(rows):
-        for j, (role, title) in enumerate(ROLES):
+    for i, measure in enumerate(("coop", "coop_vs_own_avg")):
+        for j, role in enumerate(ROLES):
             ax = axes[i, j]
             for lab in mc.LABELS:
                 s = table[(table["measure"] == measure) & (table["role"] == role) & (table["shown_label"] == lab)]
                 if s["n_decisions"].sum() < MIN_LABEL_DECISIONS:
-                    dropped.add(lab)
                     continue
                 s = s.set_index("round").reindex(range(2, 11))
                 s.loc[s["n_runs"] < MIN_RUNS, ["mean", "ci_low", "ci_high"]] = np.nan
@@ -118,10 +120,7 @@ def main() -> None:
                         label=f"read a '{lab}' myth")
             if measure == "coop_vs_own_avg":
                 ax.axhline(0, color="#666666", lw=0.8)
-            if i == 0:
-                ax.set_title(title, fontsize=11)
-            if j == 0:
-                ax.set_ylabel(ylabel, fontsize=9)
+            ax.set_ylabel(YLABELS[(measure, role)], fontsize=9)
             ax.grid(alpha=0.3)
             ax.set_xticks(range(2, 11))
         axes[i, 1].sharey(axes[i, 0])
@@ -129,11 +128,7 @@ def main() -> None:
     for ax in axes[-1]:
         ax.set_xlabel("round")
     axes[0, 0].legend(fontsize=8, loc="lower right", frameon=False)
-    fig.suptitle("Does the moral of the myth a player just read change how it plays?\n"
-                 f"{models}, all settings and task orders pooled; "
-                 f"bands: 95% CI across runs (n = {d['run_id'].nunique()} runs)"
-                 + "".join(f"\n'{lab}' not shown: fewer than {MIN_LABEL_DECISIONS} decisions follow such a myth"
-                           for lab in sorted(dropped)), fontsize=11)
+    print(f"{models}: {d['run_id'].nunique()} runs in the figure")
     fig.savefig(out / "send_return_by_shown_moral.png", dpi=200)
     plt.close(fig)
 
