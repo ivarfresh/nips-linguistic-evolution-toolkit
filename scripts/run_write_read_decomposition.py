@@ -282,9 +282,11 @@ def audit(job):
         )
 
     calls = 0
-    myth_calls = 0
-    game_calls = 0
+    accepted_myth_calls = 0
+    accepted_game_calls = 0
+    format_retries = 0
     cost = {"anthropic": 0.0, "openai": 0.0, "vertex": 0.0}
+    allowed_format_errors = {"InvalidGameResponseError", "InvalidMythResponseError"}
 
     for aid, agent in d["agents"].items():
         expected = plans[aid]
@@ -295,13 +297,16 @@ def audit(job):
         observed_read_counts = []
 
         for ev in history:
-            if ev.get("error"):
-                raise ErroredCall(f"{aid} interaction {ev.get('interaction_index')}: {ev['error']}")
+            err = ev.get("error")
+            if err and err.get("type") not in allowed_format_errors:
+                raise ErroredCall(f"{aid} interaction {ev.get('interaction_index')}: {err}")
             resp = ev.get("response") or {}
             if resp.get("response_source", "llm") != "llm":
                 continue
             u = resp.get("usage") or {}
             assert u.get("request_settings") == expected, (set_name, aid)
+            if u.get("outcome") == "error":
+                raise ErroredCall(f"{aid} interaction {ev.get('interaction_index')}: outcome=error")
             assert u.get("outcome") == "complete" and u.get("finish_reason") not in TRUNCATION_REASONS, (
                 set_name, aid, u.get("outcome"), u.get("finish_reason")
             )
@@ -310,10 +315,14 @@ def audit(job):
             )
             calls += 1
             task = (ev.get("metadata") or {}).get("task")
-            if task == "myth":
-                myth_calls += 1
-            elif task == "game":
-                game_calls += 1
+            is_retry_rollback = bool(err)
+            if is_retry_rollback:
+                format_retries += 1
+            else:
+                if task == "myth":
+                    accepted_myth_calls += 1
+                elif task == "game":
+                    accepted_game_calls += 1
 
             msgs = ev.get("messages_sent") or []
             if arm == "write":
@@ -330,7 +339,8 @@ def audit(job):
                 )
                 prior_games = sum(1 for msg in msgs[1:-1] if msg.get("role") == "user")
                 assert prior_games <= 3, (set_name, aid, prior_games)
-                observed_read_counts.append(yoked_in_ctx)
+                if not is_retry_rollback:
+                    observed_read_counts.append(yoked_in_ctx)
 
             out_tokens = (u.get("output_tokens") or 0) + (
                 (u.get("reasoning_tokens") or 0) if provider in ("google", "vertex") else 0
@@ -344,9 +354,13 @@ def audit(job):
 
     n_agents = c["game_params"]["num_agents"]
     if arm == "write":
-        assert myth_calls == n_agents * 10 and game_calls == n_agents * 10, (set_name, myth_calls, game_calls)
+        assert accepted_myth_calls == n_agents * 10 and accepted_game_calls == n_agents * 10, (
+            set_name, accepted_myth_calls, accepted_game_calls
+        )
     else:
-        assert myth_calls == 0 and game_calls == n_agents * 10, (set_name, myth_calls, game_calls)
+        assert accepted_myth_calls == 0 and accepted_game_calls == n_agents * 10, (
+            set_name, accepted_myth_calls, accepted_game_calls
+        )
 
     final_balances = d["conversation_history"][-1].get("balances") or {}
     mean_final = sum(final_balances.values()) / len(final_balances)
