@@ -62,8 +62,17 @@ def build_condition(game, myth_writer, runtime_metadata, simulation, replicate_i
     plant = getattr(myth_writer, "plant", None)
     if plant is not None:
         protocol["myth"]["plant"] = plant
+    partner_visibility = getattr(myth_writer, "partner_myth_visibility", "partner")
+    if partner_visibility != "partner":
+        protocol["myth"]["partner_myth_visibility"] = partner_visibility
     pool = getattr(game, "_shuffled_myth_pool", None)
     protocol["game"]["shuffled_myth_pool_sha256"] = digest(pool) if pool is not None else None
+    yoked_sha = getattr(game, "_yoked_myth_schedule_sha256", None)
+    if yoked_sha is not None:
+        protocol["game"]["yoked_myth_schedule_sha256"] = yoked_sha
+        protocol["game"]["yoked_myth_schedule_key"] = getattr(game, "yoked_myth_schedule_key", None)
+        protocol["game"]["yoked_myth_start_round"] = getattr(game, "yoked_myth_start_round", None)
+        protocol["game"]["yoked_myth_max_in_context"] = getattr(game, "yoked_myth_max_in_context", None)
     condition = {
         "version": CONDITION_VERSION,
         "llm": runtime_metadata.get("llm_request"),

@@ -788,6 +788,21 @@ def run_simulation(
                         else:
                             prompt = game.get_game_prompt_later_round(agent_id, turn, sim_data, last_responses)
 
+                        if (
+                            hasattr(game, "prepare_yoked_game_prompt")
+                            and getattr(game, "_yoked_myth_schedule", None) is not None
+                        ):
+                            prompt, has_yoked = game.prepare_yoked_game_prompt(
+                                prompt,
+                                agent_id,
+                                turn,
+                                round_entry=round_entry,
+                            )
+                            game.prune_agent_yoked_myth_memory(
+                                agent,
+                                current_has_yoked=has_yoked,
+                            )
+
                         # Stateless mode: chat memory is empty, so the myth
                         # context that hybrid game calls see via memory must
                         # ride in the prompt instead.

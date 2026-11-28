@@ -160,16 +160,38 @@ def validate_myth_board(board):
     return board
 
 
+VALID_PARTNER_MYTH_VISIBILITIES = {"partner", "none"}
+
+
+def validate_partner_myth_visibility(visibility):
+    normalized = "partner" if visibility is None else str(visibility).strip().lower()
+    if normalized not in VALID_PARTNER_MYTH_VISIBILITIES:
+        raise ValueError(
+            f"partner_myth_visibility must be one of {sorted(VALID_PARTNER_MYTH_VISIBILITIES)}; "
+            f"got {visibility!r}"
+        )
+    return normalized
+
+
 class MythWriter:
     """Handles myth writing functionality, separate from game logic"""
 
     def __init__(self, myth_topic, round1_template=None, later_rounds_template=None, pressure=None, board=None,
-                 saboteur=None, plant=None):
+                 saboteur=None, plant=None, partner_myth_visibility="partner"):
         self.myth_topic = myth_topic
         self.round1_template = round1_template
         self.later_rounds_template = later_rounds_template
         self.pressure = validate_myth_pressure(pressure) if pressure is not None else None
         self.board = validate_myth_board(board)
+        self.partner_myth_visibility = validate_partner_myth_visibility(partner_myth_visibility)
+        if self.partner_myth_visibility == "none":
+            if self.board:
+                raise ValueError("partner_myth_visibility='none' cannot be combined with myth_board")
+            if later_rounds_template and "{other_agent_myth}" in later_rounds_template:
+                raise ValueError(
+                    "partner_myth_visibility='none' requires a later-rounds template "
+                    "without {other_agent_myth}"
+                )
         # Private instruction prepended to the defectors' myth prompts only (2026-10-02
         # saboteur pilot). Ordinary agents never see it; they see the resulting myths.
         if saboteur is not None and (not isinstance(saboteur, str) or not saboteur.strip()):
@@ -314,38 +336,39 @@ class MythWriter:
                 if agent_id in myths:
                     last_myth = myths[agent_id]
 
-                opponent_id = self._get_paired_opponent_id(entry, agent_id)
-                if opponent_id and opponent_id in myths:
-                    original_author_id = opponent_id
-                    presented_author_id = opponent_id
-                    other_agent_myth = myths[opponent_id]
-                else:
-                    # Fallback for older myth-only state without pairing metadata.
-                    for other_agent_id, myth in myths.items():
-                        if other_agent_id != agent_id:
-                            original_author_id = other_agent_id
-                            presented_author_id = other_agent_id
-                            other_agent_myth = myth
-                            break
+                if self.partner_myth_visibility != "none":
+                    opponent_id = self._get_paired_opponent_id(entry, agent_id)
+                    if opponent_id and opponent_id in myths:
+                        original_author_id = opponent_id
+                        presented_author_id = opponent_id
+                        other_agent_myth = myths[opponent_id]
+                    else:
+                        # Fallback for older myth-only state without pairing metadata.
+                        for other_agent_id, myth in myths.items():
+                            if other_agent_id != agent_id:
+                                original_author_id = other_agent_id
+                                presented_author_id = other_agent_id
+                                other_agent_myth = myth
+                                break
 
-                (
-                    other_agent_myth,
-                    presented_author_id,
-                    substitution_applied,
-                ) = self._apply_defector_myth_policy(
-                    agent_id=agent_id,
-                    turn=turn,
-                    sim_data=sim_data,
-                    previous_entry=entry,
-                    original_author_id=original_author_id,
-                    original_myth=other_agent_myth,
-                )
+                    (
+                        other_agent_myth,
+                        presented_author_id,
+                        substitution_applied,
+                    ) = self._apply_defector_myth_policy(
+                        agent_id=agent_id,
+                        turn=turn,
+                        sim_data=sim_data,
+                        previous_entry=entry,
+                        original_author_id=original_author_id,
+                        original_myth=other_agent_myth,
+                    )
                 break
 
         if not last_myth:
             raise ValueError(f"NO SELF MYTH ERROR: No previous myth found for {agent_id} (you/self agent) in round {turn - 1}. Cannot generate later round prompt.")
 
-        if not other_agent_myth:
+        if self.partner_myth_visibility != "none" and not other_agent_myth:
             raise ValueError(f"OTHER AGENT MYTH ERROR: No previous myth found for {agent_id} (other agent) in round {turn - 1}. Cannot generate later round prompt.")
 
         board_items = []
@@ -354,16 +377,35 @@ class MythWriter:
                 raise ValueError("myth_board does not support defector_myth_policy standard_substitute")
             board_items = self._board_items(sim_data, turn)
 
-        self._record_myth_exposure(
-            sim_data=sim_data,
-            turn=turn,
-            agent_id=agent_id,
-            previous_entry=previous_entry,
-            original_author_id=original_author_id,
-            presented_author_id=presented_author_id,
-            substitution_applied=substitution_applied,
-            board_items=board_items if self.board else None,
-        )
+        if self.partner_myth_visibility == "none":
+            record = {
+                "policy": "write_without_reading",
+                "source_round": turn - 1,
+                "original_author_id": None,
+                "original_author_type": None,
+                "presented_author_id": None,
+                "presented_author_type": None,
+                "substitution_applied": False,
+            }
+            for entry in sim_data.conversation_history:
+                if entry.get("round") == turn:
+                    entry.setdefault("myth_exposures", {})[agent_id] = record
+                    break
+            else:
+                raise ValueError(
+                    f"MYTH EXPOSURE AUDIT ERROR: current round {turn} is unavailable."
+                )
+        else:
+            self._record_myth_exposure(
+                sim_data=sim_data,
+                turn=turn,
+                agent_id=agent_id,
+                previous_entry=previous_entry,
+                original_author_id=original_author_id,
+                presented_author_id=presented_author_id,
+                substitution_applied=substitution_applied,
+                board_items=board_items if self.board else None,
+            )
 
         game_behavior_summary = self._get_game_behavior_summary(agent_id, turn, sim_data)
 

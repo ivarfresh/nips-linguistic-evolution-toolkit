@@ -404,6 +404,14 @@ prompt_templates:
     Write 200 words. Format exactly:
     Myth: [your story here].
 
+  # write-without-reading control (2026-11-28, D015): identical to memory-primary
+  # except the partner-myth block is removed completely.
+  myth_writing_later_rounds_directive_memory_primary_no_partner: |
+    Write your own myth. Use the myth you wrote in the previous round as inspiration, but adapt it in your own way. The myth should reflect how the game should be played, drawing on the game you have been playing up to this point.
+
+    Write 200 words. Format exactly:
+    Myth: [your story here].
+
   # Lineage variant: self-myth pointer ("base it on the myths you wrote
   # earlier this session") — attention to own 3-round lineage in memory,
   # no content duplication. A/B vs myth_writing_later_rounds_directive_memory_primary.
@@ -456,6 +464,7 @@ personas:
 # Game-prompt additions applied automatically by task order.
 game_prompt_additions:
   myth_decision_link: "Take any myths written in this session into account when making your decision."
+  myth_decision_link_shown: "Take any myths shown in this session into account when making your decision."
 
 # ============================================================================
 # GAME PARAMETERS - Noise and Framing Variations
@@ -6838,3 +6847,408 @@ experiment_sets:
     <<: *f3c_mixed_pop_myth_game_sonnet1_gemini7_n5
     llm_settings_by_model: *mixed_llm_settings_by_model_vertex
     replicate_ids: [5, 6, 7, 8, 9]
+
+  # ==========================================================================
+  # Write-without-reading & Read-without-writing decomposition (2026-11-28, D015)
+  # - Write-only: partner_myth_visibility=none, drops partner myth block in R2-10.
+  # - Read-only: task_order=[game], memory_capacity=3, strict 3-myth cap,
+  #   yoked partner myths from matched Table 1 baseline finals (R1 start for
+  #   myth_game, R2 start for game_myth). Gemini runs via Vertex AI (3.7 Flash).
+  # ==========================================================================
+
+  # --- Shared anchors for write/read decomposition ---
+  wr_write_dyad_myth_game_sonnet_gpt_n3: &wr_write_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [claude_sonnet_45, gpt5_nano]
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["myth", "game"]
+    myth_topics: [anything]
+    partner_myth_visibility: none
+    myth_prompt_arms:
+      - id: memtest_memory_primary_write_only
+        default: myth_writing_default_game_directive
+        later: myth_writing_later_rounds_directive_memory_primary_no_partner
+    game_prompt_keys:
+      trust_game_later_investor: trust_game_later_investor_minimal
+      trust_game_later_trustee: trust_game_later_trustee_minimal
+    game_params_list: [noisy2_crossmodel_negative_twotask_r3]
+    replicate_ids: [0, 2, 4]
+    llm_settings_by_model: *mixed_llm_settings_by_model_vertex
+
+  wr_write_dyad_myth_game_gpt_sonnet_n3:
+    <<: *wr_write_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gpt5_nano, claude_sonnet_45]
+    replicate_ids: [1, 3, 5]
+
+  wr_write_dyad_game_myth_sonnet_gpt_n3:
+    <<: *wr_write_dyad_myth_game_sonnet_gpt_n3
+    task_orders:
+      - ["game", "myth"]
+
+  wr_write_dyad_game_myth_gpt_sonnet_n3:
+    <<: *wr_write_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gpt5_nano, claude_sonnet_45]
+    task_orders:
+      - ["game", "myth"]
+    replicate_ids: [1, 3, 5]
+
+  wr_read_dyad_myth_game_sonnet_gpt_n3: &wr_read_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [claude_sonnet_45, gpt5_nano]
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["game"]
+    game_prompt_addition_key: myth_decision_link_shown
+    yoked_myth_schedule_path: config/yoked_myths_write_read_20261128.json
+    yoked_myth_schedule_key: "dyad_sonnet_gpt_myth_game_rep{replicate_id:02d}"
+    yoked_myth_max_in_context: 3
+    game_prompt_keys:
+      trust_game_later_investor: trust_game_later_investor_minimal
+      trust_game_later_trustee: trust_game_later_trustee_minimal
+    game_params_list: [noisy2_crossmodel_negative_game_r3]
+    replicate_ids: [0, 2, 4]
+    llm_settings_by_model: *mixed_llm_settings_by_model_vertex
+
+  wr_read_dyad_myth_game_gpt_sonnet_n3:
+    <<: *wr_read_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gpt5_nano, claude_sonnet_45]
+    yoked_myth_schedule_key: "dyad_gpt_sonnet_myth_game_rep{replicate_id:02d}"
+    replicate_ids: [1, 3, 5]
+
+  wr_read_dyad_game_myth_sonnet_gpt_n3:
+    <<: *wr_read_dyad_myth_game_sonnet_gpt_n3
+    yoked_myth_schedule_key: "dyad_sonnet_gpt_game_myth_rep{replicate_id:02d}"
+
+  wr_read_dyad_game_myth_gpt_sonnet_n3:
+    <<: *wr_read_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gpt5_nano, claude_sonnet_45]
+    yoked_myth_schedule_key: "dyad_gpt_sonnet_game_myth_rep{replicate_id:02d}"
+    replicate_ids: [1, 3, 5]
+
+  # --- Sonnet + Sonnet dyad (n=5) ---
+  wr_write_dyad_myth_game_sonnet_n5: &wr_write_dyad_myth_game_sonnet_n5
+    models: [claude_sonnet_45]
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["myth", "game"]
+    myth_topics: [anything]
+    partner_myth_visibility: none
+    myth_prompt_arms:
+      - id: memtest_memory_primary_write_only
+        default: myth_writing_default_game_directive
+        later: myth_writing_later_rounds_directive_memory_primary_no_partner
+    game_prompt_keys:
+      trust_game_later_investor: trust_game_later_investor_minimal
+      trust_game_later_trustee: trust_game_later_trustee_minimal
+    game_params_list: [noisy2_crossmodel_negative_twotask_r3]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings:
+      provider: anthropic
+      reasoning:
+        thinking:
+          type: enabled
+          budget_tokens: 8192
+      temperature: default
+      max_output_tokens: 64000
+
+  wr_write_dyad_game_myth_sonnet_n5:
+    <<: *wr_write_dyad_myth_game_sonnet_n5
+    task_orders:
+      - ["game", "myth"]
+
+  wr_read_dyad_myth_game_sonnet_n5: &wr_read_dyad_myth_game_sonnet_n5
+    models: [claude_sonnet_45]
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["game"]
+    game_prompt_addition_key: myth_decision_link_shown
+    yoked_myth_schedule_path: config/yoked_myths_write_read_20261128.json
+    yoked_myth_schedule_key: "dyad_sonnet_sonnet_myth_game_rep{replicate_id:02d}"
+    yoked_myth_max_in_context: 3
+    game_prompt_keys:
+      trust_game_later_investor: trust_game_later_investor_minimal
+      trust_game_later_trustee: trust_game_later_trustee_minimal
+    game_params_list: [noisy2_crossmodel_negative_game_r3]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings:
+      provider: anthropic
+      reasoning:
+        thinking:
+          type: enabled
+          budget_tokens: 8192
+      temperature: default
+      max_output_tokens: 64000
+
+  wr_read_dyad_game_myth_sonnet_n5:
+    <<: *wr_read_dyad_myth_game_sonnet_n5
+    yoked_myth_schedule_key: "dyad_sonnet_sonnet_game_myth_rep{replicate_id:02d}"
+
+  # --- 4 GPT + 4 Sonnet 8-agent population (n=5) ---
+  wr_write_pop_myth_game_gpt4_sonnet4_n5: &wr_write_pop_myth_game_gpt4_sonnet4_n5
+    agent_models:
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - claude_sonnet_45
+      - claude_sonnet_45
+      - claude_sonnet_45
+      - claude_sonnet_45
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["myth", "game"]
+    myth_topics: [anything]
+    partner_myth_visibility: none
+    myth_prompt_arms:
+      - id: memtest_memory_primary_write_only
+        default: myth_writing_default_game_directive
+        later: myth_writing_later_rounds_directive_memory_primary_no_partner
+    game_params_list: [noisy8_crossmodel_negative_twotask_r3]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings_by_model: *mixed_llm_settings_by_model_vertex
+
+  wr_write_pop_game_myth_gpt4_sonnet4_n5:
+    <<: *wr_write_pop_myth_game_gpt4_sonnet4_n5
+    task_orders:
+      - ["game", "myth"]
+
+  wr_read_pop_myth_game_gpt4_sonnet4_n5: &wr_read_pop_myth_game_gpt4_sonnet4_n5
+    agent_models:
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - claude_sonnet_45
+      - claude_sonnet_45
+      - claude_sonnet_45
+      - claude_sonnet_45
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["game"]
+    game_prompt_addition_key: myth_decision_link_shown
+    yoked_myth_schedule_path: config/yoked_myths_write_read_20261128.json
+    yoked_myth_schedule_key: "pop_gpt4_sonnet4_myth_game_rep{replicate_id:02d}"
+    yoked_myth_max_in_context: 3
+    game_params_list: [noisy8_crossmodel_negative_game_r3]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings_by_model: *mixed_llm_settings_by_model_vertex
+
+  wr_read_pop_game_myth_gpt4_sonnet4_n5:
+    <<: *wr_read_pop_myth_game_gpt4_sonnet4_n5
+    yoked_myth_schedule_key: "pop_gpt4_sonnet4_game_myth_rep{replicate_id:02d}"
+
+  # --- Batch 2: Gemini + GPT dyad (n=6, Vertex AI for Gemini 3.7 Flash) ---
+  wr_write_dyad_myth_game_gemini_gpt_vertex_n3:
+    <<: *wr_write_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gemini_3_7_flash, gpt5_nano]
+    replicate_ids: [0, 2, 4]
+
+  wr_write_dyad_myth_game_gpt_gemini_vertex_n3:
+    <<: *wr_write_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gpt5_nano, gemini_3_7_flash]
+    replicate_ids: [1, 3, 5]
+
+  wr_write_dyad_game_myth_gemini_gpt_vertex_n3:
+    <<: *wr_write_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gemini_3_7_flash, gpt5_nano]
+    task_orders:
+      - ["game", "myth"]
+    replicate_ids: [0, 2, 4]
+
+  wr_write_dyad_game_myth_gpt_gemini_vertex_n3:
+    <<: *wr_write_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gpt5_nano, gemini_3_7_flash]
+    task_orders:
+      - ["game", "myth"]
+    replicate_ids: [1, 3, 5]
+
+  wr_read_dyad_myth_game_gemini_gpt_vertex_n3:
+    <<: *wr_read_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gemini_3_7_flash, gpt5_nano]
+    yoked_myth_schedule_key: "dyad_gemini_gpt_myth_game_rep{replicate_id:02d}"
+    replicate_ids: [0, 2, 4]
+
+  wr_read_dyad_myth_game_gpt_gemini_vertex_n3:
+    <<: *wr_read_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gpt5_nano, gemini_3_7_flash]
+    yoked_myth_schedule_key: "dyad_gpt_gemini_myth_game_rep{replicate_id:02d}"
+    replicate_ids: [1, 3, 5]
+
+  wr_read_dyad_game_myth_gemini_gpt_vertex_n3:
+    <<: *wr_read_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gemini_3_7_flash, gpt5_nano]
+    yoked_myth_schedule_key: "dyad_gemini_gpt_game_myth_rep{replicate_id:02d}"
+    replicate_ids: [0, 2, 4]
+
+  wr_read_dyad_game_myth_gpt_gemini_vertex_n3:
+    <<: *wr_read_dyad_myth_game_sonnet_gpt_n3
+    agent_models: [gpt5_nano, gemini_3_7_flash]
+    yoked_myth_schedule_key: "dyad_gpt_gemini_game_myth_rep{replicate_id:02d}"
+    replicate_ids: [1, 3, 5]
+
+  # --- Batch 2: GPT + GPT dyad (n=5) ---
+  wr_write_dyad_myth_game_gpt_n5: &wr_write_dyad_myth_game_gpt_n5
+    models: [gpt5_nano]
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["myth", "game"]
+    myth_topics: [anything]
+    partner_myth_visibility: none
+    myth_prompt_arms:
+      - id: memtest_memory_primary_write_only
+        default: myth_writing_default_game_directive
+        later: myth_writing_later_rounds_directive_memory_primary_no_partner
+    game_prompt_keys:
+      trust_game_later_investor: trust_game_later_investor_minimal
+      trust_game_later_trustee: trust_game_later_trustee_minimal
+    game_params_list: [noisy2_crossmodel_negative_twotask_r3]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings:
+      provider: openai
+      reasoning:
+        reasoning_effort: high
+      temperature: default
+      max_output_tokens: 128000
+
+  wr_write_dyad_game_myth_gpt_n5:
+    <<: *wr_write_dyad_myth_game_gpt_n5
+    task_orders:
+      - ["game", "myth"]
+
+  wr_read_dyad_myth_game_gpt_n5: &wr_read_dyad_myth_game_gpt_n5
+    models: [gpt5_nano]
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["game"]
+    game_prompt_addition_key: myth_decision_link_shown
+    yoked_myth_schedule_path: config/yoked_myths_write_read_20261128.json
+    yoked_myth_schedule_key: "dyad_gpt_gpt_myth_game_rep{replicate_id:02d}"
+    yoked_myth_max_in_context: 3
+    game_prompt_keys:
+      trust_game_later_investor: trust_game_later_investor_minimal
+      trust_game_later_trustee: trust_game_later_trustee_minimal
+    game_params_list: [noisy2_crossmodel_negative_game_r3]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings:
+      provider: openai
+      reasoning:
+        reasoning_effort: high
+      temperature: default
+      max_output_tokens: 128000
+
+  wr_read_dyad_game_myth_gpt_n5:
+    <<: *wr_read_dyad_myth_game_gpt_n5
+    yoked_myth_schedule_key: "dyad_gpt_gpt_game_myth_rep{replicate_id:02d}"
+
+  # --- Batch 2: 1 Gemini + 7 GPT 8-agent population (n=5, Vertex AI) ---
+  wr_write_pop_myth_game_gemini1_gpt7_vertex_n5: &wr_write_pop_myth_game_gemini1_gpt7_vertex_n5
+    agent_models:
+      - gemini_3_7_flash
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["myth", "game"]
+    myth_topics: [anything]
+    partner_myth_visibility: none
+    myth_prompt_arms:
+      - id: memtest_memory_primary_write_only
+        default: myth_writing_default_game_directive
+        later: myth_writing_later_rounds_directive_memory_primary_no_partner
+    game_params_list: [noisy8_crossmodel_negative_twotask_r3]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings_by_model: *mixed_llm_settings_by_model_vertex
+
+  wr_write_pop_game_myth_gemini1_gpt7_vertex_n5:
+    <<: *wr_write_pop_myth_game_gemini1_gpt7_vertex_n5
+    task_orders:
+      - ["game", "myth"]
+
+  wr_read_pop_myth_game_gemini1_gpt7_vertex_n5: &wr_read_pop_myth_game_gemini1_gpt7_vertex_n5
+    agent_models:
+      - gemini_3_7_flash
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+      - gpt5_nano
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["game"]
+    game_prompt_addition_key: myth_decision_link_shown
+    yoked_myth_schedule_path: config/yoked_myths_write_read_20261128.json
+    yoked_myth_schedule_key: "pop_gemini1_gpt7_myth_game_rep{replicate_id:02d}"
+    yoked_myth_max_in_context: 3
+    game_params_list: [noisy8_crossmodel_negative_game_r3]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings_by_model: *mixed_llm_settings_by_model_vertex
+
+  wr_read_pop_game_myth_gemini1_gpt7_vertex_n5:
+    <<: *wr_read_pop_myth_game_gemini1_gpt7_vertex_n5
+    yoked_myth_schedule_key: "pop_gemini1_gpt7_game_myth_rep{replicate_id:02d}"
+
+  # --- Batch 2: 8 GPT 8-agent population (n=5) ---
+  wr_write_pop_myth_game_gpt_n5: &wr_write_pop_myth_game_gpt_n5
+    models: [gpt5_nano]
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["myth", "game"]
+    myth_topics: [anything]
+    partner_myth_visibility: none
+    myth_prompt_arms:
+      - id: memtest_memory_primary_write_only
+        default: myth_writing_default_game_directive
+        later: myth_writing_later_rounds_directive_memory_primary_no_partner
+    game_params_list: [noisy8_crossmodel_negative_twotask_r3]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings:
+      provider: openai
+      reasoning:
+        reasoning_effort: high
+      temperature: default
+      max_output_tokens: 128000
+
+  wr_write_pop_game_myth_gpt_n5:
+    <<: *wr_write_pop_myth_game_gpt_n5
+    task_orders:
+      - ["game", "myth"]
+
+  wr_read_pop_myth_game_gpt_n5: &wr_read_pop_myth_game_gpt_n5
+    models: [gpt5_nano]
+    templates: [trust_game_default]
+    personas: [neutral]
+    task_orders:
+      - ["game"]
+    game_prompt_addition_key: myth_decision_link_shown
+    yoked_myth_schedule_path: config/yoked_myths_write_read_20261128.json
+    yoked_myth_schedule_key: "pop_gpt8_myth_game_rep{replicate_id:02d}"
+    yoked_myth_max_in_context: 3
+    game_params_list: [noisy8_crossmodel_negative_game_r3]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings:
+      provider: openai
+      reasoning:
+        reasoning_effort: high
+      temperature: default
+      max_output_tokens: 128000
+
+  wr_read_pop_game_myth_gpt_n5:
+    <<: *wr_read_pop_myth_game_gpt_n5
+    yoked_myth_schedule_key: "pop_gpt8_game_myth_rep{replicate_id:02d}"
