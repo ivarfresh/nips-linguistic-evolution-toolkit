@@ -118,6 +118,11 @@ SET_SPECS = [
     ("wr_read_pop_game_myth_gpt_n5", "batch2", "read", "game_myth", "negative_only_reasoning_rerun_population_game_gpt_n5", [0, 1, 2, 3, 4]),
 ]
 
+R2START_SPECS = [
+    ("wr_read_r2start_dyad_myth_game_sonnet_gpt_n3", "r2start", "read", "myth_game", "mixed_dyad_game_sonnet_gpt_n3", [0, 2, 4]),
+    ("wr_read_r2start_dyad_myth_game_gpt_sonnet_n3", "r2start", "read", "myth_game", "mixed_dyad_game_gpt_sonnet_n3", [1, 3, 5]),
+]
+
 
 class ErroredCall(Exception):
     """A provider call failed and was retried inside the run."""
@@ -144,8 +149,8 @@ def _expected_policy_vertex(model):
 
 
 def plan(batch: str = "all"):
-    assert batch in ("batch1", "batch2", "all"), batch
-    specs = [s for s in SET_SPECS if batch == "all" or s[1] == batch]
+    assert batch in ("batch1", "batch2", "all", "r2start"), batch
+    specs = R2START_SPECS if batch == "r2start" else [s for s in SET_SPECS if batch == "all" or s[1] == batch]
     baseline_cache = {}
     jobs = []
 
@@ -211,7 +216,7 @@ def plan(batch: str = "all"):
                 assert c["task_order"] == ["game"]
                 assert c["game_params"]["memory_capacity"] == 3
                 assert game.yoked_myth_max_in_context == 3
-                expected_start = 1 if matched_order == "myth_game" else 2
+                expected_start = 2 if set_batch == "r2start" else (1 if matched_order == "myth_game" else 2)
                 assert game.yoked_myth_start_round == expected_start, (set_name, game.yoked_myth_start_round)
                 assert game._yoked_myth_schedule["source_task_order"] == matched_order
                 expected_models = {aid: ap["model"] for aid, ap in plans.items()}
@@ -220,7 +225,7 @@ def plan(batch: str = "all"):
             out_path = expected_output_path(c, set_name, idx, OUTPUT)
             jobs.append((set_name, idx, c, out_path, arm, matched_order, set_batch))
 
-    expected_n = {"batch1": 64, "batch2": 84, "all": 148}[batch]
+    expected_n = {"batch1": 64, "batch2": 84, "all": 148, "r2start": 6}[batch]
     assert len(jobs) == expected_n, (batch, len(jobs), expected_n)
     assert len({str(j[3]) for j in jobs}) == expected_n, "Duplicate output paths!"
 
@@ -272,12 +277,13 @@ def audit(job):
 
     known_yoked = ()
     if arm == "read":
-        _, _, known_yoked = load_yoked_myth_schedule(
+        sched_entry, _, known_yoked = load_yoked_myth_schedule(
             c["yoked_myth_schedule_path"], c["yoked_myth_schedule_key"]
         )
+        start_r = int(sched_entry.get("start_round", 1))
         expected_yoked_counts = (
             [1, 2, 3, 3, 3, 3, 3, 3, 3, 3]
-            if matched_order == "myth_game"
+            if start_r == 1
             else [0, 1, 2, 3, 3, 3, 3, 3, 3, 3]
         )
 
@@ -384,7 +390,7 @@ def audit(job):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--batch", choices=["batch1", "batch2", "all"], default="all")
+    parser.add_argument("--batch", choices=["batch1", "batch2", "all", "r2start"], default="all")
     parser.add_argument("--workers", type=int, default=24)
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--audit-only", action="store_true")
@@ -409,6 +415,7 @@ def main():
         "batch1": "anthropic/claude-sonnet-4-5-20250929 + openai/gpt-5-nano",
         "batch2": "vertex/gemini-3.7-flash + openai/gpt-5-nano",
         "all": "anthropic/claude-sonnet-4-5-20250929 + vertex/gemini-3.7-flash + openai/gpt-5-nano",
+        "r2start": "anthropic/claude-sonnet-4-5-20250929 + openai/gpt-5-nano",
     }[args.batch]
     cmd = f"python3 scripts/run_write_read_decomposition.py --batch {args.batch} --workers {args.workers} --execute"
     print(
