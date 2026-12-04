@@ -136,14 +136,19 @@ def summarise(per_run: pd.DataFrame) -> pd.DataFrame:
 
 
 def plot(per_run: pd.DataFrame) -> None:
+    """(a) word sources; (b) final resources per agent, the same panel as in
+    no_self_line_transmission_cooperation (analyses/plot_no_self_line_dyads.py)."""
     configure_matplotlib()
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
+    from analyses.plot_no_self_line_dyads import draw_resource_panels, load_runs
 
     cells = [(f"{name}\n{ARM_LABEL[arm]}", per_run[(per_run["group"] == group) & (per_run["arm"] == arm)])
              for group, name in (("single", "single-model\ndyads"), ("mixed", "mixed\ndyads")) for arm in ("line", "no_line")]
-    fig, ax = plt.subplots(figsize=(7.2, 4.15))
+    fig = plt.figure(figsize=(15.5, 4.15))
+    grid = fig.add_gridspec(1, 6, width_ratios=[2.6, 0.32, 1, 1, 1, 1], wspace=0.1)
+    ax = fig.add_subplot(grid[0, 0])
     width = 0.25
     for x, (_, g) in enumerate(cells):
         for k, part in enumerate(PARTS):
@@ -160,6 +165,8 @@ def plot(per_run: pd.DataFrame) -> None:
     handles = [Patch(color=COLORS[p], label=LABELS[p]) for p in PARTS]
     handles.append(Line2D([0], [0], color="#111111", linewidth=1.6, label="unseen myth (chance level)"))
     ax.legend(handles=handles, loc="upper right", fontsize=8, ncol=2)
+    ax.text(-0.1, 1.03, "a", transform=ax.transAxes, fontweight="bold", fontsize=12)
+    draw_resource_panels(fig, grid, load_runs())
     for ext in ("png", "pdf"):
         fig.savefig(OUT / f"no_self_line_word_sources.{ext}", dpi=200, bbox_inches="tight")
     plt.close(fig)
