@@ -31,6 +31,7 @@ from src.batch_utils import sanitize_for_filename
 from src.experiment_condition import ConditionMismatchError, condition_from_run, digest, read_final_run
 from src.llm_settings import prepare_combinations
 from src.utils import DIRECT_MODEL_ALIASES
+from src.yoked_myths import load_yoked_myth_schedule
 
 
 def expected_output_path(
@@ -99,6 +100,7 @@ def load_combinations(experiment_name: str, config_path: str | None, *, allow_le
     prepare_combinations(combinations, config.config["experiment_sets"][experiment_name], DIRECT_MODEL_ALIASES, allow_legacy=allow_legacy_settings)
     provenance = execution_provenance(config_path)
     pool_hashes = {}
+    yoked_hashes = {}
     for combination in combinations:
         combination["execution_provenance"] = provenance.copy()
         if combination.get("request_plan") is not None and str(combination.get("myth_injection_mode") or "partner").strip().lower() == "shuffled":
@@ -106,6 +108,11 @@ def load_combinations(experiment_name: str, config_path: str | None, *, allow_le
             if pool_path not in pool_hashes:
                 pool_hashes[pool_path] = digest(TrustGameNoisy._load_shuffled_myth_pool(pool_path))
             combination["execution_provenance"]["shuffled_myth_pool_sha256"] = pool_hashes[pool_path]
+        if combination.get("request_plan") is not None and combination.get("yoked_myth_schedule_path") is not None:
+            cache_key = (combination["yoked_myth_schedule_path"], combination["yoked_myth_schedule_key"])
+            if cache_key not in yoked_hashes:
+                _, yoked_hashes[cache_key], _ = load_yoked_myth_schedule(*cache_key)
+            combination["execution_provenance"]["yoked_myth_schedule_sha256"] = yoked_hashes[cache_key]
     return combinations
 
 
@@ -124,6 +131,9 @@ def check_existing_final(path, combo):
     planned_pool = combo.get("execution_provenance", {}).get("shuffled_myth_pool_sha256")
     if condition["protocol"]["game"].get("shuffled_myth_pool_sha256") != planned_pool:
         raise ConditionMismatchError(f"Existing final uses a different shuffled myth pool: {path}")
+    planned_yoked = combo.get("execution_provenance", {}).get("yoked_myth_schedule_sha256")
+    if planned_yoked is not None and condition["protocol"]["game"].get("yoked_myth_schedule_sha256") != planned_yoked:
+        raise ConditionMismatchError(f"Existing final uses a different yoked myth schedule: {path}")
 
 
 def main() -> int:

@@ -211,7 +211,20 @@ class NoisyExperimentConfig:
             game_params = self._get_game_params(game_param_name)
             active_myth_default_key = myth_prompt_arm["default"]
             active_myth_later_key = myth_prompt_arm["later"]
-            game_prompt_addition = self._get_game_prompt_addition(order)
+            explicit_game_addition_key = exp_set.get("game_prompt_addition_key")
+            if explicit_game_addition_key is not None:
+                additions = self.config.get("game_prompt_additions", {})
+                if explicit_game_addition_key not in additions:
+                    raise KeyError(
+                        f"Missing game_prompt_additions entry '{explicit_game_addition_key}' in noise config"
+                    )
+                game_prompt_addition = additions[explicit_game_addition_key]
+                game_prompt_addition_id = explicit_game_addition_key
+            else:
+                game_prompt_addition = self._get_game_prompt_addition(order)
+                game_prompt_addition_id = (
+                    "myth_decision_link" if game_prompt_addition else None
+                )
 
             # Optional per-set override of game prompt templates (same
             # mechanism as the main config's game_prompt_keys).
@@ -320,9 +333,7 @@ class NoisyExperimentConfig:
                     "myth_writing_default": self._get_prompt_template(active_myth_default_key),
                     "myth_writing_later_rounds": self._get_prompt_template(active_myth_later_key),
                     "game_prompt_addition": game_prompt_addition,
-                    "game_prompt_addition_id": (
-                        "myth_decision_link" if game_prompt_addition else None
-                    ),
+                    "game_prompt_addition_id": game_prompt_addition_id,
                     "myth_injection_mode": exp_set.get(
                         "myth_injection_mode",
                         "partner",
@@ -357,6 +368,23 @@ class NoisyExperimentConfig:
                 if "myth" in order and game_params.get("myth_plant") is not None:
                     plant = game_params["myth_plant"]
                     combo["myth_plant"] = {"agent": plant["agent"], "text": self._get_prompt_template(plant["template"])}
+                # Write-without-reading control (2026-11-28); absent for legacy runs.
+                partner_visibility = exp_set.get(
+                    "partner_myth_visibility",
+                    game_params.get("partner_myth_visibility"),
+                )
+                if "myth" in order and partner_visibility is not None and partner_visibility != "partner":
+                    combo["partner_myth_visibility"] = partner_visibility
+                # Read-without-writing yoked-myth control (2026-11-28); absent for legacy runs.
+                yoked_path = exp_set.get("yoked_myth_schedule_path")
+                if yoked_path is not None:
+                    yoked_key_template = exp_set.get("yoked_myth_schedule_key")
+                    if not yoked_key_template:
+                        raise ValueError("yoked_myth_schedule_path requires yoked_myth_schedule_key")
+                    combo["yoked_myth_schedule_path"] = yoked_path
+                    combo["yoked_myth_schedule_key"] = str(yoked_key_template).format(replicate_id=run)
+                    if exp_set.get("yoked_myth_max_in_context") is not None:
+                        combo["yoked_myth_max_in_context"] = exp_set["yoked_myth_max_in_context"]
                 if provider_settings:
                     combo["provider_settings"] = provider_settings.copy()
                 if mixed_agent_models:
@@ -509,11 +537,17 @@ def build_noisy_protocol(combo, index):
             "punishment_prompt_variant",
             "current",
         ),
+        yoked_myth_schedule_path=combo.get("yoked_myth_schedule_path"),
+        yoked_myth_schedule_key=combo.get("yoked_myth_schedule_key"),
+        yoked_myth_max_in_context=combo.get("yoked_myth_max_in_context"),
     )
 
     planned_pool = combo.get("execution_provenance", {}).get("shuffled_myth_pool_sha256")
     if planned_pool is not None and digest(game._shuffled_myth_pool) != planned_pool:
         raise ConditionMismatchError("Shuffled myth pool changed after missing-run planning")
+    planned_yoked = combo.get("execution_provenance", {}).get("yoked_myth_schedule_sha256")
+    if planned_yoked is not None and game._yoked_myth_schedule_sha256 != planned_yoked:
+        raise ConditionMismatchError("Yoked myth schedule changed after missing-run planning")
 
     myth_writer = MythWriter(
         myth_topic=combo.get("myth_topic", ""),
@@ -523,6 +557,7 @@ def build_noisy_protocol(combo, index):
         board=combo.get("myth_board"),
         saboteur=combo.get("myth_saboteur"),
         plant=combo.get("myth_plant"),
+        partner_myth_visibility=combo.get("partner_myth_visibility", "partner"),
     )
 
     return game, myth_writer
@@ -767,6 +802,14 @@ def run_single_experiment(combo: Dict[str, Any], experiment_name: str, index: in
         sim_data.run_metadata["configured_openai_reasoning_effort"] = (
             configured_openai_reasoning_effort
         )
+        if combo.get("partner_myth_visibility") is not None:
+            sim_data.run_metadata["partner_myth_visibility"] = combo["partner_myth_visibility"]
+        if combo.get("yoked_myth_schedule_path") is not None:
+            sim_data.run_metadata["yoked_myth_schedule_path"] = combo["yoked_myth_schedule_path"]
+            sim_data.run_metadata["yoked_myth_schedule_key"] = combo["yoked_myth_schedule_key"]
+            sim_data.run_metadata["yoked_myth_schedule_sha256"] = game._yoked_myth_schedule_sha256
+            sim_data.run_metadata["yoked_myth_start_round"] = game.yoked_myth_start_round
+            sim_data.run_metadata["yoked_myth_max_in_context"] = game.yoked_myth_max_in_context
 
         # Save final state
         sim_data.save_state(save_path)

@@ -9,6 +9,12 @@ from games.base_game import Game
 from games.dyadic_pairing import DyadicPairingMixin
 from src.control_text_pool import get_filler_text
 from src.shared_context import build_previous_round_shared_context
+from src.yoked_myths import (
+    DEFAULT_MAX_YOKED_MYTHS_IN_CONTEXT,
+    format_yoked_myth_prompt,
+    load_yoked_myth_schedule,
+    prune_yoked_myths_in_messages,
+)
 
 
 VALID_MYTH_INJECTION_MODES = {"partner", "own", "shuffled", "filler"}
@@ -78,6 +84,9 @@ class TrustGameNoisy(DyadicPairingMixin, Game):
         punishment_budget=2,
         punishment_effect_multiplier=3,
         punishment_prompt_variant="current",
+        yoked_myth_schedule_path=None,
+        yoked_myth_schedule_key=None,
+        yoked_myth_max_in_context=None,
     ):
         super().__init__()
         self.set_pairing_mode(pairing_mode)
@@ -117,6 +126,30 @@ class TrustGameNoisy(DyadicPairingMixin, Game):
         if self.myth_injection_mode == "shuffled":
             self._shuffled_myth_pool = self._load_shuffled_myth_pool(
                 shuffled_myth_pool_path
+            )
+        self.yoked_myth_schedule_path = yoked_myth_schedule_path
+        self.yoked_myth_schedule_key = yoked_myth_schedule_key
+        self._yoked_myth_schedule = None
+        self._yoked_myth_schedule_sha256 = None
+        self._yoked_myth_known_texts = ()
+        self.yoked_myth_start_round = None
+        self.yoked_myth_max_in_context = None
+        if yoked_myth_schedule_path is not None or yoked_myth_schedule_key is not None:
+            schedule, schedule_sha256, known_texts = load_yoked_myth_schedule(
+                yoked_myth_schedule_path,
+                yoked_myth_schedule_key,
+            )
+            self._yoked_myth_schedule = schedule
+            self._yoked_myth_schedule_sha256 = schedule_sha256
+            self._yoked_myth_known_texts = known_texts
+            self.yoked_myth_start_round = int(schedule.get("start_round", 1))
+            max_cap = (
+                schedule.get("max_myths_in_context", DEFAULT_MAX_YOKED_MYTHS_IN_CONTEXT)
+                if yoked_myth_max_in_context is None
+                else yoked_myth_max_in_context
+            )
+            self.yoked_myth_max_in_context = (
+                None if max_cap is None else self._validate_nonnegative_integer("yoked_myth_max_in_context", max_cap)
             )
         self.history_policy = self._validate_history_policy(history_policy)
         self.self_history_window = self._coerce_history_window(self_history_window, 1)
@@ -296,6 +329,52 @@ class TrustGameNoisy(DyadicPairingMixin, Game):
                 turn,
             ),
         }
+
+    def get_yoked_myth_for_turn(self, agent_id, turn):
+        """Return the scheduled yoked partner myth entry for (agent_id, turn), or None."""
+        if self._yoked_myth_schedule is None:
+            return None
+        round_map = (self._yoked_myth_schedule.get("rounds") or {}).get(str(turn))
+        if not round_map:
+            return None
+        return round_map.get(agent_id)
+
+    def prepare_yoked_game_prompt(self, prompt, agent_id, turn, round_entry=None):
+        """Prepend the scheduled yoked partner myth (if any) and audit exposure."""
+        if self._yoked_myth_schedule is None:
+            return prompt, False
+        item = self.get_yoked_myth_for_turn(agent_id, turn)
+        record = {
+            "policy": "read_without_writing_yoked",
+            "schedule_key": self.yoked_myth_schedule_key,
+            "schedule_sha256": self._yoked_myth_schedule_sha256,
+            "source_donor_path": self._yoked_myth_schedule.get("source_donor_path"),
+            "source_donor_sha256": self._yoked_myth_schedule.get("source_donor_sha256"),
+            "source_task_order": self._yoked_myth_schedule.get("source_task_order"),
+            "start_round": self.yoked_myth_start_round,
+            "max_myths_in_context": self.yoked_myth_max_in_context,
+            "shown": item is not None,
+            "source_round": item.get("source_round") if item else None,
+            "presented_author_id": item.get("source_author_id") if item else None,
+            "presented_author_model": item.get("source_author_model") if item else None,
+        }
+        if round_entry is not None:
+            round_entry.setdefault("myth_exposures", {})[agent_id] = record
+        if item is None:
+            return prompt, False
+        return format_yoked_myth_prompt(prompt, item["myth"]), True
+
+    def prune_agent_yoked_myth_memory(self, agent, current_has_yoked):
+        """Apply standard game-memory truncation then enforce the strict yoked-myth cap."""
+        if self._yoked_myth_schedule is None or not self.yoked_myth_max_in_context:
+            return 0
+        agent._truncate_messages()
+        return prune_yoked_myths_in_messages(
+            agent.messages,
+            self.yoked_myth_max_in_context,
+            current_has_yoked=bool(current_has_yoked),
+            known_myths=self._yoked_myth_known_texts,
+        )
 
     def _apply_noise(self, actual_amount, max_amount, rng=None):
         if not self.noise_config:
