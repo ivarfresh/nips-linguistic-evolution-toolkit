@@ -38,6 +38,13 @@ import scripts.analyze_mixed_model_populations as po  # noqa: E402
 N10 = ROOT / "docs/figures/mixed_vs_average_n10_20261001"
 OUTPUT = ROOT / "docs/figures/population_ladder_full_20261127"
 NEW_ROOT = ROOT.parent / "fig3-population-completion"
+OLD_ROOT = ROOT.parent.parent / "nips-linguistic-evolution-toolkit"  # checkout holding the paper's run finals
+POOL_REASON = (
+    "Three batches of eight-agent runs are drawn together: the September single-model runs, the September/October "
+    "mixed runs, and the November 2026 runs that complete the ladder. Mixed runs record one request plan per agent "
+    "under llm.agents instead of a run-level block, and the November Gemini runs reach gemini-3.7-flash through "
+    "Vertex AI; every agent plan equals the September profile of its model (launcher plan step and per-call audit)."
+)
 RECEIPTS = [
     "mixed_model_populations_20261127_vertex/completion_receipt.json",
     "mixed_model_populations_20261127_vertex/completion_receipt_n5ext.json",
@@ -84,13 +91,38 @@ def layout():
     return rows
 
 
-def new_tables(new_root: Path):
+def new_paths(new_root: Path):
     paths = []
     for r in RECEIPTS:
         receipt = json.loads((new_root / "data/json/noise_experiments" / r).read_text())
         assert not receipt.get("held") or r.endswith("20261123/completion_receipt.json"), r
         paths += [new_root / f["path"] for f in receipt["finals"]]
     assert len(paths) == len(set(paths)) == 270, len(paths)
+    return paths
+
+
+def write_provenance(new_root: Path, old_root: Path) -> None:
+    """provenance.json: the 540 run finals behind the tables, in three pools, and a hash of every output."""
+    from src.experiment_condition import output_provenance
+
+    n10 = json.loads((N10 / "provenance.json").read_text())
+    pool_of = {Path(q).name: name for name, pool in n10["pools"].items() for q in pool["paths"]}
+    old = [old_root / q for q in sorted(set(pd.read_csv(N10 / "population_agent_finals.csv")["path"]))]
+    new = new_paths(new_root)
+    assert len(old) == 270 and all(q.is_file() for q in old + new)
+    pools = {
+        "mixed": [q for q in old if pool_of[q.name] == "mixed"],
+        "september": [q for q in old if pool_of[q.name] == "september"],
+        "november": new,
+    }
+    outputs = sorted(q for q in OUTPUT.iterdir() if q.is_file() and q.name != "provenance.json" and not q.name.startswith("."))
+    document = output_provenance(old + new, outputs, po.ALLOWED, output_root=OUTPUT, pools=pools, pool_reason=POOL_REASON)
+    (OUTPUT / "provenance.json").write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    print(f"provenance: {document['n_runs']} runs, {len(outputs)} outputs")
+
+
+def new_tables(new_root: Path):
+    paths = new_paths(new_root)
     po.ROOT = new_root  # extract() records paths relative to the data's own checkout
     runs = load_simulation_runs(paths, allowed_differences=po.ALLOWED)
     games, agents = [], []
@@ -173,7 +205,12 @@ def plot(draw, data, ylabel, filename, new, legend):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--new-root", type=Path, default=NEW_ROOT, help="checkout holding the Nov 2026 run data")
+    ap.add_argument("--old-root", type=Path, default=OLD_ROOT, help="checkout holding the paper's run finals")
+    ap.add_argument("--provenance-only", action="store_true", help="only rewrite provenance.json")
     args = ap.parse_args()
+    if args.provenance_only:
+        write_provenance(args.new_root.resolve(), args.old_root.resolve())
+        return
     configure_matplotlib()
     OUTPUT.mkdir(parents=True, exist_ok=True)
 
@@ -201,6 +238,7 @@ def main():
     stats = pr.per_round_stats(pr.run_round_ratios(games, "population"))
     plot(draw_box, per_run, "Resources per agent", "population_resources_boxplots_full", new, legend=False)
     plot(draw_round, stats, "Send fraction (sent / $5)", "population_send_per_round_full", new, legend=True)
+    write_provenance(args.new_root.resolve(), args.old_root.resolve())
     print(summary.to_string(index=False))
 
 
