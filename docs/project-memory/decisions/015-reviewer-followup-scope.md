@@ -1,10 +1,10 @@
 # D015 — Narrow the reviewer follow-up
 
-- Recorded / last verified: 2026-11-27 / 2026-11-27
-- Decision status: agreed revision scope.
+- Recorded / last verified: 2026-11-27 / 2026-12-07
+- Decision status: agreed revision scope; write-without-reading, read-without-writing, and R2-start onset sensitivity runs completed and audited (154/154).
 - Scope: retain two new myth conditions and use existing evidence for the other reviewer points. Skip other unrun controls for this revision.
-- Decision authority: Ivar's 2026-11-27 conversation, relaying Edward Hughes's recommendation and directing manuscript TODOs; team meeting 2026-11-27 (Ivar, Aron, Edward) per Gemini-written notes.
-- Implementation status: manuscript TODOs synced to Overleaf in Git revision `97b991f`. New conditions are pending design and execution.
+- Decision authority: Ivar's 2026-11-27 conversation, relaying Edward Hughes's recommendation and directing manuscript TODOs; team meeting 2026-11-27 (Ivar, Aron, Edward) per Gemini-written notes; Ivar's 2026-11-28 approval of the 7-composition matched-onset strict-3-myth design and 2026-11-29 approval of the 6-run Sonnet+GPT R2-start sensitivity check.
+- Implementation status: manuscript TODOs synced to Overleaf in Git revision `97b991f`. Both new conditions plus the R2-start sensitivity check implemented, executed, and merged to `main` in PR #56 (`84e8dd436`, 154/154 audited finals, `$59.42`), with publication-ready figures under `docs/research/write_read_decomposition_20261128/` and added to Overleaf supplementary material (`1e634f7`); main-text Section 4.4 rewrite pending.
 
 ## Decision and rationale
 
@@ -23,4 +23,5 @@ The November 23 review discussion identified several possible controls. On Novem
 
 ## Unresolved / next evidence
 
-The exact task schedules, source of live myths in the read-only arm, matched controls, model profiles, sample sizes, and run budget remain open. Manuscript TODOs record where results can be added once the controls are run.
+- Completed (2026-11-28/29): 154/154 audited finals (`148` main suite across 7 compositions + `6` Sonnet+GPT `myth→game` R2-start sensitivity runs confirming `64.4` SD `4.9` vs R1-start `66.0`) and publication-ready figures under `docs/research/write_read_decomposition_20261128/`. See [write_read_decomposition_20261128/REPORT.md](../../research/write_read_decomposition_20261128/REPORT.md).
+- Remaining: integrate write/read decomposition and noise-1 injection findings into main-text Section 4.4 and Discussion.

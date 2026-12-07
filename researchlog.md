@@ -1,3 +1,22 @@
+### 2026-11-29 — Result: write-without-reading and read-without-writing decomposition (154 runs)
+
+**Time:** ~4 hours (protocol implementation, 148 main runs + 6 R2-start sensitivity runs, audits, figures).
+
+Result: separated myth authoring from partner-myth reading over full ten-round runs under
+informed negative-only $1 noise across 7 compositions (4 dyads: Gemini+GPT n=6, Sonnet+GPT n=6,
+GPT+GPT n=5, Sonnet+Sonnet n=5; 3 eight-agent populations: 8 GPT, 1 Gemini + 7 GPT, 4 GPT + 4
+Sonnet, n=5 each) and both task orders (148/148 audited finals, $58.31), plus a 6-run R2-start
+onset sensitivity check on Sonnet+GPT myth→game ($1.11; total 154/154 finals, $59.42; Gemini 3.7
+Flash via Vertex AI with model_matches checked per call). Write-only drops the partner-myth
+block from rounds 2–10; Read-only plays game-only with 3-round game memory, matched onset,
+strict 3-myth context cap, and yoked partner myths from matched Table 1 baseline finals. Both
+channels causally lift cooperation, and Read-only alone raises resources in 14/14 cells (p<0.01
+in 12/14) and reproduces the full lift across all mixed dyads and mixed populations (Gemini+GPT
+75.0/72.7 vs 31.2; Sonnet+GPT 66.0/58.5 vs 30.7; 1 Gemini + 7 GPT 64.9/48.4 vs 26.1; 4 GPT + 4
+Sonnet 64.9/56.7 vs 38.9; 8 GPT myth→game Write-only 44.1 vs Read-only 35.2 vs 25.2). R2-start
+check on Sonnet+GPT myth→game yields 64.4 (SD 4.9, p=0.00011 vs game, p=0.49 vs R1-start 66.0).
+Merged in PR #56 (`84e8dd436`); report and figures in `docs/research/write_read_decomposition_20261128/REPORT.md`.
+
 ### 2026-11-28 — Result: myth injection at main-figure noise
 
 **Time:** ~2 hours (donor selection, runner, 80 runs, write-up).

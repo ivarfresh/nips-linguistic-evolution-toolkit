@@ -1,6 +1,6 @@
 # Current research state
 
-Last updated: 2026-11-28 (myth-injection rerun at main-figure noise completed; paper withdrawn from AAMAS on 2026-11-24; team meeting 2026-11-27 set the pre-arXiv plan; full dyad runs without the self-inspiration sentence completed; prior paper-statistics qualifications remain).
+Last updated: 2026-12-07 (write-without-reading & read-without-writing decomposition completed 154/154 and merged in PR #56; myth-injection rerun at main-figure noise merged in PR #53; Figure 3 full 15-composition ladder merged in PR #54; no-self-line dyads merged in PR #52 with shared-scale word-sources figure added; paper withdrawn from AAMAS on 2026-11-24; prior paper-statistics qualifications remain).
 
 ## Research question
 
@@ -14,6 +14,26 @@ and [data audit](../research/mixed_future_data_audit.md).
 
 ## Current operational state
 
+- **Write-without-reading & Read-without-writing decomposition completed (2026-11-28/29, Ivar-authorized, D015):**
+  154/154 audited finals (`148/148` main suite `$58.31` + `6/6` Option-1 R2-start sensitivity check `$1.11`; total `$59.42`: Anthropic `$40.41`, OpenAI `$17.10`, Vertex `$1.91`), merged to `main` in PR #56 (`84e8dd436`; Gemini 3.7 Flash via Vertex AI
+  passing `model_matches` on every call; all 70 Sonnet 4.5 runs completed before 2026-11-30
+  retirement). Covers 7 compositions (`Gemini+GPT` n=6, `Sonnet+GPT` n=6, `GPT+GPT` n=5,
+  `Sonnet+Sonnet` n=5, `1 Gemini + 7 GPT` n=5, `4 GPT + 4 Sonnet` n=5, `8 GPT` n=5) across both
+  task orders (`myth→game`, `game→myth`). Write-only drops the partner-myth block in rounds 2–10;
+  Read-only plays `task_order=["game"]` with 3-round game memory, matched onset (R1 for
+  `myth→game`, R2 for `game→myth`), strict 3-myth context cap, and yoked partner myths from
+  matched Table 1 baseline finals. **Headline:** both channels strongly raise cooperation, and
+  **Read-only alone reproduces the full cooperation gain in all mixed dyads and mixed 8-agent
+  populations** (`Gemini+GPT` 75.0/72.7 vs game 31.2; `Sonnet+GPT` 66.0/58.5 vs 30.7;
+  `1 Gemini + 7 GPT` 64.9/48.4 vs 26.1; `4 GPT + 4 Sonnet` 64.9/56.7 vs 38.9; `GPT+GPT`
+  58.2/53.5 vs 26.0; `8 GPT` `myth→game` Write-only 44.1 vs Read-only 35.2 vs game 25.2).
+  **Onset sensitivity check (`Sonnet+GPT` `myth→game`, R2-start `0,1,2,3,3…` exact baseline
+  partner-myth clock, n=6):** mean `64.4` (SD `4.9`, `p=0.00011` vs game, `p=0.49` vs R1-start
+  `66.0`), confirming Read-only holds even after a bare Round 1. Publication figures saved under
+  `docs/research/write_read_decomposition_20261128/`. This refutes the earlier claim that partner
+  myths pass only language and not cooperative behavior.
+  See [write_read_decomposition_20261128/REPORT.md](../research/write_read_decomposition_20261128/REPORT.md)
+  and [D015](decisions/015-reviewer-followup-scope.md).
 - **Myth-injection ablation rerun at main-figure noise (2026-11-28, Ivar: "run it"):**
   80/80 validated runs, $41.69 recorded. Informed negative-only $1 noise; donor
   myths from the main-figure population runs by a fixed rule; a low-cooperation
@@ -21,9 +41,8 @@ and [data audit](../research/mixed_future_data_audit.md).
   final resources in dyads and populations (late Sonnet high 69.3 / 68.7, Gemini
   75.0 / 75.0, against 50.2 / 55.2 with nothing injected); filler, low Sonnet and
   GPT-5 Nano myths stay at the no-injection level. n=5, one donor per run. This
-  replaces the September $5-noise batches as the paper's injection evidence once
-  the appendix text and figures are updated (not yet done). Fork PR #53 (open,
-  unreviewed), results on branch `runs/myth-injection-noise1-20261127` under
+  replaces the September $5-noise batches as the paper's injection evidence (appendix
+  figures updated; text/table update pending). Merged to `main` in PR #53 (`5157a2b1e`) under
   `docs/research/myth_injection_noise1_20261127/`.
 - **Paper withdrawn; pre-arXiv plan (emails 2026-11-24, team meeting 2026-11-27,
   [Gemini-written notes](https://docs.google.com/document/d/17hQG5LqDBCbwG1QmMimmTdB53ieSpe2MLPH8hNk4W2o/edit); no verbatim transcript read):** Ivar withdrew
@@ -39,8 +58,9 @@ and [data audit](../research/mixed_future_data_audit.md).
   supplement; run a few dyad replicates with equal own/partner myth-history
   lengths to check that the 4-partner/3-own asymmetry does not move cooperation
   ([D001](decisions/001-history-and-memory.md)); document the GPT-5 Nano myth
-  retry message in the appendix. **Not run:** the myth-injection rerun, the two
-  new conditions and the equal-history check. Sonnet 4.5 retires on 2026-11-30.
+  retry message in the appendix. **Still unrun (as of 2026-12-07):** only the
+  equal-history check (the myth-injection rerun and both write/read conditions completed
+  Nov 28–29 above). Sonnet 4.5 retired on 2026-11-30.
   Ivar's 18:52 email says the remaining grant funding is used up and asks Edward
   about further funding; unanswered. **Unverified:** the retry rate (about 15% of
   GPT-5 Nano myth calls in Ivar's agenda, 3.21% = 270/8400 in Aron's count, about
@@ -52,7 +72,7 @@ and [data audit](../research/mixed_future_data_audit.md).
   this revision and mark where existing evidence belongs in the manuscript.
   The fixed-text transplant is related evidence for reading without writing.
   See [D015](decisions/015-reviewer-followup-scope.md) for the scope and evidence.
-- **Superseded 2026-11-24 (withdrawn; see the first bullet). Paper under review; rebut or withdraw not decided (team meeting 2026-11-23,
+- **Superseded 2026-11-24 (withdrawn; see the pre-arXiv plan bullet above). Paper under review; rebut or withdraw not decided (team meeting 2026-11-23,
   [notes and transcript](https://docs.google.com/document/d/19DywyV_goSJWq-1Ap77QiuwEInuxfg5TvptPd50v3uw/edit)):**
   reviews are in and the rebuttal is due Wednesday 2026-11-25. Edward judged
   the scores fairly good (one reviewer moving is enough). Two options stay
@@ -377,7 +397,7 @@ and [data audit](../research/mixed_future_data_audit.md).
   baseline noise seeds), self-copying falls from 35.2% to 26.8% (−8.4 pts, −13.5 to −3.3, 10 pairs), so over a
   run the sentence does raise self-copying; the single-call replay missed this. Borrowing from the partner does
   not rise (−1.8 pts, −5.0 to 1.3). No detectable change in cooperation at n=5 (resources +3.4, −5.1 to 11.8;
-  myth→game +7.0, −8.9 to 22.9). See [fork PR #52](https://github.com/ivarfresh/nips-linguistic-evolution-toolkit/pull/52) (`docs/research/no_self_line_dyads_20261127/README.md` on its branch).
+  myth→game +7.0, −8.9 to 22.9). Merged to `main` in [fork PR #52](https://github.com/ivarfresh/nips-linguistic-evolution-toolkit/pull/52) (`docs/research/no_self_line_dyads_20261127/README.md`).
   **Mixed dyads (same day, Ivar: "also do for sonnet/gemini 3.7 and sonnet/gpt 5 nano"; 20/20 audited, $9.54):**
   the self-copying drop repeats in every family (Sonnet −6.8 pts with GPT-5 Nano and −7.2 with Gemini 3.7 Flash;
   Gemini −6.6; GPT −4.8, interval −9.8 to 0.2); borrowing rises nowhere (Sonnet with Gemini −2.5 pts, −4.4 to −0.5);
