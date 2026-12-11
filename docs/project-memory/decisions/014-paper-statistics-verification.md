@@ -1,6 +1,6 @@
 # D014 — Verify paper Sections 4.4 and 4.5
 
-- Recorded / last verified: 2026-11-23 / 2026-11-23
+- Recorded / last verified: 2026-11-23 / 2026-12-11
 - Decision status: agreed (audit authorization); manuscript revisions and rebut-or-withdraw unresolved.
 - Scope: Sections 4.4/4.5 and directly supporting methods, figures and supplement; existing data only.
 - Decision authority: Ivar's session instruction to verify the full statistics and Holm correction and supply all code; subsequent explicit approval of a four-agent audit team.
@@ -48,6 +48,7 @@ their declared Holm families; null behavioral associations do not prove no effec
 - 2026-11-23 authorized audit: arithmetic and provenance verified; the qualifications above replace the earlier blanket “under verification” status for these calculations. The paper decision, interpretation and edits remain open.
 - 2026-11-24 emails: Ivar chose not to continue at AAMAS, citing among other things that Section 4.4 needed more time or removal; Edward agreed and Aron withdrew the submission. 2026-11-27 meeting ([Gemini-written notes](https://docs.google.com/document/d/17hQG5LqDBCbwG1QmMimmTdB53ieSpe2MLPH8hNk4W2o/edit)): the team agreed to delete Section 4.4 from the draft. The rebut-or-withdraw question in the status line above is thereby closed; this audit's numbers are unchanged.
 - Earlier broad descriptions such as “the $0.07 result fails Holm” require a named family; both passing and failing stored corrections exist. No original exploratory result file was rewritten.
+- 2026-12-11 (Ivar: "yes, do it all please and push to git"): team decided to omit Holm multiple-testing correction from paper-facing tables and figures and instead report effect sizes, 95% CIs, and explicitly labeled uncorrected p-values (with borderline exploratory findings not presented as statistically significant). Repo-side figure/table generators (`mixed_vs_average_full.py`, `linguistic_full_ladder.py`, `linguistic_uptake.py`, `plot_word_adoption_panel.py`, `plot_no_self_line_dyads.py`, `no_self_line_word_sources.py`) and their outputs were regenerated accordingly while leaving the Nov 23 audit bundle and `holm()` helpers intact for reproducibility; live Overleaf `.tex` prose/captions remain to be updated on Overleaf.
 
 ## Unresolved / next evidence
 

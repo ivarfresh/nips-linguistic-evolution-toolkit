@@ -5,7 +5,7 @@ Left, in the format of paper Figure 5a (analyses/plot_word_adoption_panel.py): s
 shown myth's new-to-the-reader words that the reader adopts (dark) against a comparable unseen
 myth (light), with and without the sentence, for single-model dyads (Sonnet-4.5) and mixed
 dyads (the three pairings of Sonnet-4.5, GPT-5-Nano and Gemini-3.7; both readers). Bars: means over runs with 95%
-CI; above each pair, the Holm-corrected paired Wilcoxon test and the number of runs in which
+CI; above each pair, the paired Wilcoxon test (uncorrected) and the number of runs in which
 the shown myth scores higher.
 Right, in the format of paper Figure 3 (analyses/population_ladder_nine_panels.py): final
 resources per agent, one box per task order (same colours), with (filled) and without
@@ -27,7 +27,7 @@ from scipy import stats
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from analyses._shared import configure_matplotlib  # noqa: E402
-from analyses.linguistic_uptake import holm, stars  # noqa: E402
+from analyses.linguistic_uptake import stars  # noqa: E402
 
 OUT = ROOT / "docs/research/no_self_line_dyads_20261127"
 SHOWN, UNSEEN = "#444444", "#bbbbbb"  # Figure 5a
@@ -98,7 +98,7 @@ def main() -> None:
     ax = fig.add_subplot(grid[0, 0])
     groups = [("single-model\ndyads", runs["pair"] == "sonnet+sonnet"), ("mixed dyads\nshown other\nfamily", runs["pair"] != "sonnet+sonnet")]
     cells = [(f"{name}\n{ARM_LABEL[arm].replace(chr(10), ' ')}", runs[mask & (runs["arm"] == arm)]) for name, mask in groups for arm in ("line", "no_line")]
-    p = holm(np.array([stats.wilcoxon(g["partner_uptake"] - g["unseen_uptake"]).pvalue for _, g in cells]))
+    p = np.array([stats.wilcoxon(g["partner_uptake"] - g["unseen_uptake"]).pvalue for _, g in cells])
     for x, (_, g) in enumerate(cells):
         top = 0
         for dx, col, color in ((-0.18, "partner_uptake", SHOWN), (0.18, "unseen_uptake", UNSEEN)):

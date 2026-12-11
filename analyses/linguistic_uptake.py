@@ -363,7 +363,7 @@ def plot_excess(summary: pd.DataFrame) -> None:
                        yerr=r[f"{metric}_{part}_ci"] * scale, capsize=3, error_kw=dict(lw=1, ecolor="#666666"))
             top = max(r[f"{metric}_parent_mean"] + r[f"{metric}_parent_ci"],
                       r[f"{metric}_null_mean"] + r[f"{metric}_null_ci"]) * scale
-            ax.annotate(f"{stars(r[f'{metric}_excess_p_holm'])}\n{int(r[f'{metric}_excess_runs_positive'])}/{int(r['n_runs'])}",
+            ax.annotate(f"{stars(r[f'{metric}_excess_p'])}\n{int(r[f'{metric}_excess_runs_positive'])}/{int(r['n_runs'])}",
                         (x, top), xytext=(0, 3), textcoords="offset points", ha="center", va="bottom", fontsize=7)
         ax.set_xticks(range(len(order)), labels, fontsize=8)
         ax.set_title(title)
@@ -378,8 +378,8 @@ def plot_excess(summary: pd.DataFrame) -> None:
     axes[1].set_ylim(max(0, lo - 0.1), 1)
     axes[0].set_ylim(0, axes[0].get_ylim()[1] * 1.12)
     fig.suptitle("Agents reuse the language of the myth they were shown (bars: mean over runs, whiskers: 95% CI)\n"
-                 "Above each pair: paired Wilcoxon over runs, shown minus unseen, Holm-corrected across the five "
-                 "settings (* p<.05, ** p<.01, *** p<.001); runs where shown > unseen", fontsize=9)
+                 "Above each pair: paired Wilcoxon over runs, shown minus unseen (uncorrected; "
+                 "* p<.05, ** p<.01, *** p<.001); runs where shown > unseen", fontsize=9)
     fig.tight_layout()
     fig.savefig(FIGS / "language_reuse_shown_vs_unseen.png", dpi=200)
     plt.close(fig)

@@ -39,7 +39,7 @@ def panel(summary: pd.DataFrame, metric: str, scale: float, ylabel: str, legend_
                    yerr=r[f"{metric}_{part}_ci"] * scale, capsize=3, error_kw=dict(lw=1, ecolor="#666666"))
         top = max(r[f"{metric}_parent_mean"] + r[f"{metric}_parent_ci"],
                   r[f"{metric}_null_mean"] + r[f"{metric}_null_ci"]) * scale
-        ax.annotate(f"{stars(r[f'{metric}_excess_p_holm'])}\n{int(r[f'{metric}_excess_runs_positive'])}/{int(r['n_runs'])}",
+        ax.annotate(f"{stars(r[f'{metric}_excess_p'])}\n{int(r[f'{metric}_excess_runs_positive'])}/{int(r['n_runs'])}",
                     (x, top), xytext=(0, 3), textcoords="offset points", ha="center", va="bottom", fontsize=7)
     ax.set_xticks(range(len(ORDER)), LABELS, fontsize=8)
     ax.set_ylabel(ylabel)

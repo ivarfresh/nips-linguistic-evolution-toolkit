@@ -1,6 +1,6 @@
 # Current research state
 
-Last updated: 2026-12-07 (write-without-reading & read-without-writing decomposition completed 154/154 and merged in PR #56; myth-injection rerun at main-figure noise merged in PR #53; Figure 3 full 15-composition ladder merged in PR #54; no-self-line dyads merged in PR #52 with shared-scale word-sources figure added; paper withdrawn from AAMAS on 2026-11-24; prior paper-statistics qualifications remain).
+Last updated: 2026-12-11 (Holm multiple-testing correction omitted from paper-facing tables/figures per Ivar's direction — full 18-composition mixed-vs-average/interaction, full 480-run linguistic uptake/placebo, and no-self-line dyad figures regenerated with 95% CIs and uncorrected p-values; full 18-composition mixed-vs-average, interaction, word-adoption/placebo, and PCA/768-d convergence tests under `docs/figures/mixed_vs_average_full_20261210/`, `docs/figures/linguistic_analysis_full_20261210/`, and `docs/figures/myth_convergence_map_full_20261210/`; write-without-reading & read-without-writing decomposition completed 154/154 and merged in PR #56; myth-injection rerun at main-figure noise merged in PR #53; Figure 3 full 15-composition ladder merged in PR #54; no-self-line dyads merged in PR #52 with shared-scale word-sources figure added; paper withdrawn from AAMAS on 2026-11-24; prior paper-statistics qualifications remain).
 
 ## Research question
 
@@ -320,7 +320,11 @@ and [data audit](../research/mixed_future_data_audit.md).
   Gemini is exploited by a GPT population and a lone GPT cooperates among
   Sonnets, while two or more GPTs drag Sonnet populations down; contagion of
   cooperation needs four Geminis, or a myth channel, where one Gemini suffices.
-  See [the ladder README](../figures/mixed_model_populations_20260918/README.md).
+  See [the ladder README](../figures/mixed_model_populations_20260918/README.md),
+  [the full 18-composition mixed-vs-average / interaction README](../figures/mixed_vs_average_full_20261210/README.md)
+  (34/36 myth cells above weighted parts, 25/36 uncorrected Welch p < 0.05; 28/36 interaction cells positive, 22/36 uncorrected Welch p < 0.05: 17 positive, 5 negative in `Gemini + Sonnet` `myth→game`; Holm omitted 2026-12-11), and the full 480-run linguistic extensions
+  ([word adoption/placebo](../figures/linguistic_analysis_full_20261210/README.md),
+  [PCA/768-d convergence](../figures/myth_convergence_map_full_20261210/README.md): word adoption beats unseen & placebo in all 5 settings; all 3 family pairs converge at 8 agents).
   Task orders are `game`, `game_myth` and `myth_game`; no shared-prose arm. See
   [D010](decisions/010-mixed-model-population-sizes.md).
 

@@ -41,7 +41,7 @@ sys.path.insert(0, str(ROOT))
 from analyses import no_self_line_dyads as single  # noqa: E402
 from analyses import no_self_line_mixed_dyads as mixed  # noqa: E402
 from analyses._shared import configure_matplotlib  # noqa: E402
-from analyses.linguistic_uptake import MIN_WORDS, content_words, holm, stars  # noqa: E402
+from analyses.linguistic_uptake import MIN_WORDS, content_words, stars  # noqa: E402
 
 OUT = ROOT / "docs/research/no_self_line_dyads_20261127"
 PARTS = ["own_only", "both", "partner_only"]
@@ -151,8 +151,8 @@ def plot(per_run: pd.DataFrame) -> None:
     ax = fig.add_subplot(grid[0, 0])
     width = 0.25
     # As in paper Figure 5a: partner-only words against the unseen-myth chance level, per run
-    # (Wilcoxon signed-rank, Holm-corrected over the four groups), with the count of runs above chance.
-    p = holm(np.array([stats.wilcoxon(g["partner_only"] - g["unseen_only"]).pvalue for _, g in cells]))
+    # (paired Wilcoxon signed-rank, uncorrected), with the count of runs above chance.
+    p = np.array([stats.wilcoxon(g["partner_only"] - g["unseen_only"]).pvalue for _, g in cells])
     for x, (_, g) in enumerate(cells):
         for k, part in enumerate(PARTS):
             mean, ci = mean_ci(100 * g[part])
@@ -163,7 +163,7 @@ def plot(per_run: pd.DataFrame) -> None:
         higher = int((g["partner_only"] > g["unseen_only"]).sum())
         ax.annotate(f"{stars(p[x])}\n{higher}/{len(g)}", (x + width, mean + ci), xytext=(0, 3),
                     textcoords="offset points", ha="center", va="bottom", fontsize=7)
-        print(f"partner only vs chance, {_!r}: Holm p = {p[x]:.2g}, {higher}/{len(g)} runs above chance")
+        print(f"partner only vs chance, {_!r}: p = {p[x]:.2g} (uncorrected), {higher}/{len(g)} runs above chance")
     ax.set_xticks(range(len(cells)), [name for name, _ in cells], fontsize=8)
     ax.set_ylabel("% of the new myth's words")
     ax.grid(axis="y", alpha=0.3)

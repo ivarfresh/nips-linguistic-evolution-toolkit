@@ -171,6 +171,48 @@ claim is unchanged (game-only mixes with GPT below their parts, mixes with a myt
 above). Word adoption and moral carryover reproduce at n = 10 (`september_n10` dataset). See
 [the n = 10 README](../../figures/mixed_vs_average_n10_20261001/README.md).
 
+**2026-12-10 — Mixed-vs-average and interaction tests extended to all 18 compositions (Ivar: "ok can we run this now?", no API spend).**
+`analyses/mixed_vs_average_full.py` pools the 180 dyads from `mixed_vs_average_n10_20261001/`
+with all 540 eight-agent population runs from `population_ladder_full_20261127/` (the 3 dyads
+plus all 15 mixed two-family populations, n = 10 per cell, 720 runs total) using the unchanged
+Welch contrast and Holm adjustment.
+**Result:** across all 54 cells, 39/54 differ at uncorrected Welch p < 0.05 (27/54 after Holm);
+in the 36 myth cells, 34/36 exceed the weighted mean of their parts (25 uncorrected, 16 Holm).
+For the myth-minus-game-only interaction (36 cells), 28/36 are positive and 7/36 are
+Holm-significant: 3 positive (`Gemini + GPT` dyad in both myth orders and `1 Gemini + 7 GPT`
+`myth→game`) and 4 negative (`Gemini + Sonnet` `myth→game` splits, where game-only mixes already
+sit near ceiling while `8 Sonnet` rises in `myth→game`). See
+[the full-ladder mixed-vs-average README](../../figures/mixed_vs_average_full_20261210/README.md).
+
+**2026-12-10 — Word adoption, placebo, markers, style drift, and PCA/768-d convergence extended to all 15 populations (Ivar: "ok yeah do it all please.", no API spend).**
+`analyses/linguistic_full_ladder.py` pools the 300 myth-bearing runs of `september_n10` with the
+180 myth-bearing November completion runs from `../nips-worktrees/fig3-population-completion`
+(480 myth runs total, 31,200 myths, 31,199 valid ≥20 words; local `all-mpnet-base-v2`; moral-judge
+round-1 scatter omitted since the 180 November runs lack moral labels).
+**Result:** word adoption beats unseen myths in all 5 settings (1.34–2.41×, Holm p ≤ 5.3e-46; 8-agent
+other-family 278/300 runs) and beats the future-myth placebo in all 5 settings (1.13–1.26×, Holm
+p ≤ 2.2e-5; 8-agent other-family 232/300); all 12 size × child × marker pairs show positive specific
+uptake (p ≤ 0.004); style classifier held-out accuracy 1.000; and in 768-d cosine space, all 3 family
+pairs (now including `Sonnet–Gemini` at 8 agents, n = 50 mixed runs per pair) end closer in mixed
+runs than single-model runs at round 10 across both task orders. See
+[the full linguistic README](../../figures/linguistic_analysis_full_20261210/README.md) and
+[the full convergence-map README](../../figures/myth_convergence_map_full_20261210/README.md).
+
+**2026-12-11 — Holm multiple-testing adjustment omitted from paper-facing tables and figures (Ivar: "yes, do it all please and push to git", no API spend).**
+`analyses/mixed_vs_average_full.py`, `analyses/linguistic_full_ladder.py`, `analyses/linguistic_uptake.py`,
+`analyses/plot_word_adoption_panel.py`, `analyses/plot_no_self_line_dyads.py`, and
+`analyses/no_self_line_word_sources.py` were updated to report 95% confidence intervals and
+uncorrected two-sided p-values (Welch / paired Wilcoxon) in paper-facing LaTeX tables, READMEs,
+and figure annotations instead of Holm-adjusted p-values; legacy `holm()` helpers remain intact
+for audit/reproduction compatibility. Outputs and provenance manifests under
+`docs/figures/mixed_vs_average_full_20261210/`, `docs/figures/linguistic_analysis_full_20261210/`,
+`docs/figures/myth_convergence_map_full_20261210/`, and `docs/research/no_self_line_dyads_20261127/`
+were regenerated: mixed-vs-average has 39/54 cells (25/36 myth cells) at uncorrected Welch `p < 0.05`,
+interaction has 22/36 cells (17 positive, 5 negative in `Gemini + Sonnet` `myth→game`), word adoption
+has uncorrected `p ≤ 2.70e-11` vs. unseen and `p ≤ 2.16e-5` vs. placebo, and no-self-line dyad
+word-sources has uncorrected `p ≤ 0.002`. Overleaf `.tex` prose/captions still require matching
+edits on Overleaf (the live manuscript is hosted there).
+
 ## Unresolved / next evidence
 
 Which family's myth text moved which agent in the mixed myth conditions is
