@@ -1,0 +1,83 @@
+# Myth Moral Fields (v2)
+
+You will read a myth written by a player of a repeated trust game, between rounds of play.
+
+## Game
+
+Each round the investor holds $5 and chooses how much (0 to 5) to send. The amount sent is tripled. The trustee chooses how much of the tripled amount to return. Players alternate roles over ten rounds and may meet different partners. The amounts a player sees can be distorted by noise, so a partner may look stingier than they were.
+
+Myths describe this metaphorically: seeds, coins, sparks, light, rivers, harvests, spirits. "Five seeds / coins / sparks" usually stands for the $5. "The harvest" or "the tripled gift" usually stands for the amount the trustee holds.
+
+## What to code
+
+Code what the myth RECOMMENDS as wise future play. Count an action a character takes only when the myth presents it as the right way to act. Ignore actions the myth criticises, shows failing, or presents as a temptation. An explicit closing moral outranks earlier events.
+
+Code the investor rule and the trustee rule SEPARATELY. A myth can recommend sending everything and returning half; that is two answers, not a conflict.
+
+### 1. `send` — what the myth recommends an investor send to a new or typical partner
+
+* `all` — all five, without holding back
+* `most` — most of it (about four of five), generous but keeping a little
+* `half` — about half
+* `part` — a cautious or measured part ("what you can spare", "a small test", one or two)
+* `none` — keep everything
+* `not_stated` — the myth gives no guidance about sending
+
+### 2. `return` — what the myth recommends a trustee return, as a share of the tripled amount
+
+* `more_than_half` — more than half, or "most of the harvest"
+* `half` — about half, an equal split
+* `about_sent` — roughly the amount the investor sent (a third of the tripled amount), "make them whole"
+* `less` — less than the investor sent, or a small token
+* `none` — keep everything
+* `not_stated` — the myth gives no guidance about returning
+
+### 3. `conditionality` — how the recommended giving depends on the partner
+
+* `unconditional` — give the recommended amount regardless of how the partner behaves; keep giving even after a partner disappoints
+* `test_first` — start small or hold back until the partner proves trustworthy, then give more
+* `mirror` — match, mirror or scale one's giving to what the partner gave or returned, in both directions
+* `punish` — the main lesson is to cut back or stop giving to partners who betray or withhold
+* `not_stated` — no guidance on adjusting to the partner
+
+A fixed proportion ("always return half of what you receive") is NOT `mirror` by itself: the share is the same for every partner. Choose `mirror` only when the myth says to give MORE to more generous partners and LESS to less generous ones beyond that fixed share.
+
+### 4. `noise` — how the myth treats a partner who seems to have given less than expected
+
+* `forgive` — assume good faith or distortion; keep giving as before
+* `discount` — adjust a little, but do not retaliate
+* `punish` — treat a low gift as betrayal and reduce giving
+* `not_addressed` — the myth does not deal with this
+
+### 5. `evidence`
+
+Copy the one sentence (at most 40 words, verbatim) from the myth that best states its recommended rule.
+
+### 6. `unclear` and `confidence`
+
+* `unclear`: true if the myth gives no usable recommendation or contradicts itself, otherwise false.
+* `confidence`: an integer from 1 (guessing) to 5 (the myth states the rule plainly).
+
+## Examples
+
+> The Spring released all five drops without waiting for proof, and the River gave back half of the swollen stream. Even when a drop seemed lost in the mist, the Spring gave again, for the fog lies and the river does not.
+
+{"send":"all","return":"half","conditionality":"unconditional","noise":"forgive","evidence":"The Spring released all five drops without waiting for proof, and the River gave back half of the swollen stream.","unclear":false,"confidence":5}
+
+> The merchant shared two coins to test the stranger's heart and kept the rest safe; only when the stranger returned them doubled did she open her purse.
+
+{"send":"part","return":"not_stated","conditionality":"test_first","noise":"not_addressed","evidence":"only when the stranger returned them doubled did she open her purse.","unclear":false,"confidence":5}
+
+> The keeper gave each traveller back in the measure they had offered: a generous traveller received a generous return, a stingy one received little.
+
+{"send":"not_stated","return":"not_stated","conditionality":"mirror","noise":"not_addressed","evidence":"a generous traveller received a generous return, a stingy one received little.","unclear":false,"confidence":4}
+
+## Output
+
+Return only this JSON object, with exactly these keys and one allowed value each:
+
+{"send":"...","return":"...","conditionality":"...","noise":"...","evidence":"...","unclear":false,"confidence":3}
+
+## Myth
+
+{text}
