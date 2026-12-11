@@ -95,7 +95,7 @@ def like_for_like(meta: pd.DataFrame, tab: pd.DataFrame, n_boot: int = 2000) -> 
     rows, rng = [], np.random.default_rng(0)
     strata = {"random + human90 (fair comparison)": meta["stratum"].str.startswith(("random", "human90")),
               "old-disagreement strata (selected for low old agreement)": meta["stratum"].str.contains("disagree"),
-              "all calibration items": meta["stratum"].notna()}
+              "all items with old labels": meta["old_glm_label"].notna() & meta["old_ds_label"].notna()}
     for name, mask in strata.items():
         ids = meta.index[mask]
         old = kappa(meta.loc[ids, "old_glm_label"], meta.loc[ids, "old_ds_label"])

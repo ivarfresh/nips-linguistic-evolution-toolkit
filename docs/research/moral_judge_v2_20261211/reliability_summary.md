@@ -89,7 +89,7 @@ Same two judges on the same items. Only the first row is a fair comparison; the 
 |:---------------------------------------------------------|----:|------------:|-----------:|---------------:|---------:|----------:|
 | random + human90 (fair comparison)                       | 150 |       0.633 |      0.594 |         -0.038 |   -0.184 |     0.113 |
 | old-disagreement strata (selected for low old agreement) |  90 |      -0.278 |      0.654 |          0.932 |    0.73  |     1.132 |
-| all calibration items                                    | 300 |       0.278 |      0.672 |          0.394 |    0.269 |     0.509 |
+| all items with old labels                                | 270 |       0.278 |      0.644 |          0.367 |    0.249 |     0.48  |
 
 
 ## Derived-label distribution per judge
