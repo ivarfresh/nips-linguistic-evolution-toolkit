@@ -177,7 +177,8 @@ class MythWriter:
     """Handles myth writing functionality, separate from game logic"""
 
     def __init__(self, myth_topic, round1_template=None, later_rounds_template=None, pressure=None, board=None,
-                 saboteur=None, plant=None, partner_myth_visibility="partner"):
+                 saboteur=None, plant=None, partner_myth_visibility="partner",
+                 myth_freeze_after_first=False):
         self.myth_topic = myth_topic
         self.round1_template = round1_template
         self.later_rounds_template = later_rounds_template
@@ -202,6 +203,22 @@ class MythWriter:
         self.plant = validate_myth_plant(plant)
         if self.board and (later_rounds_template is None or "{myth_board}" not in later_rounds_template):
             raise ValueError("myth_board requires a later-rounds template with a {myth_board} placeholder")
+        # Frozen-myth ablation (2026-12-11): each agent writes only its first myth;
+        # every later myth step re-inserts that myth without a model call.
+        if not isinstance(myth_freeze_after_first, bool):
+            raise ValueError(f"myth_freeze_after_first must be true or false; got {myth_freeze_after_first!r}")
+        self.myth_freeze_after_first = myth_freeze_after_first
+        if self.myth_freeze_after_first:
+            incompatible = {
+                "partner_myth_visibility='none'": self.partner_myth_visibility == "none",
+                "myth_board": bool(self.board),
+                "myth_pressure (word budget / council)": self.pressure is not None,
+                "myth_plant": self.plant is not None,
+                "myth_saboteur": self.saboteur is not None,
+            }
+            clashes = [name for name, present in incompatible.items() if present]
+            if clashes:
+                raise ValueError(f"myth_freeze_after_first cannot be combined with {', '.join(clashes)}")
         # agent id -> the prompt to keep in chat memory for this round's myth call
         # (the board itself is shown once, not carried forward in every later prompt).
         self._memory_prompts = {}
@@ -219,6 +236,23 @@ class MythWriter:
         """The fixed myth text for this agent and round, or None to call the model."""
         if self.plant and turn == 1 and agent_id == self.plant["agent"]:
             return self.plant["text"]
+        return None
+
+    def frozen_myth(self, agent_id, turn, sim_data):
+        """(text, source_round) of the agent's first myth to re-insert this round, or None.
+
+        Only under ``myth_freeze_after_first`` and only after the agent's first
+        myth exists. The text is the agent's own first response, verbatim.
+        """
+        if not self.myth_freeze_after_first:
+            return None
+        for entry in sim_data.conversation_history:
+            source_round = entry.get("round")
+            if source_round is None or source_round >= turn:
+                continue
+            response = (entry.get("myth_responses") or {}).get(agent_id)
+            if response and response.get("content"):
+                return response["content"], source_round
         return None
 
     def memory_prompt_for(self, agent_id):
