@@ -7432,3 +7432,113 @@ experiment_sets:
     replicate_ids: [1, 3]
     llm_settings_by_model: *mixed_llm_settings_by_model_vertex
 
+
+  # -----------------------------------------------------------------------
+  # 2026-12-11: frozen-myth ablation (Ed Hughes, meeting 2026-12-11).
+  # Each agent writes ONE myth (its first, in round 1); every later myth step
+  # makes no model call and re-inserts that first myth verbatim, with the
+  # normal later-round prompt showing the partner's FIRST myth. Everything else
+  # is the matched Full (Table 1) dyad protocol: same later-round template
+  # (myth_writing_later_rounds_directive_memory_primary, partner myth visible),
+  # memory_primary, memory_capacity 6, informed negative-only $1 noise, and the
+  # write-only arm's compositions, replicate ids and paired seeds
+  # (wr_write_dyad_* above). Sonnet 4.5 and GPT-5 Nano now run through
+  # OpenRouter pinned to Amazon Bedrock / Azure (vendor APIs retired them);
+  # Gemini 3.7 Flash through Vertex AI as in the write/read runs.
+  # Launcher: scripts/run_frozen_myth_ablation.py.
+  # -----------------------------------------------------------------------
+  frozen_dyad_myth_game_sonnet_gpt_n3: &frozen_dyad_myth_game_sonnet_gpt_n3
+    <<: *mixed_dyad_myth_game
+    agent_models: ["claude_sonnet_45", "gpt5_nano"]
+    myth_freeze_after_first: true
+    myth_prompt_arms:
+      - id: "memtest_memory_primary_frozen"
+        default: "myth_writing_default_game_directive"
+        later: "myth_writing_later_rounds_directive_memory_primary"
+    game_params_list: ["noisy2_crossmodel_negative_twotask_r3"]
+    replicate_ids: [0, 2, 4]
+    llm_settings_by_model: &frozen_llm_settings_by_model
+      # Same request as scripts/retired_model_route_replay.py PROFILES["sonnet45"].
+      claude_sonnet_45: &sonnet45_openrouter_bedrock
+        provider: "openrouter"
+        upstream: "amazon-bedrock"
+        reasoning:
+          reasoning:
+            max_tokens: 8192
+        temperature: "default"
+        top_p: 0.99
+        max_output_tokens: 64000
+      # Same request as scripts/retired_model_route_replay.py PROFILES["gpt5nano"].
+      gpt5_nano: &gpt5nano_openrouter_azure
+        provider: "openrouter"
+        upstream: "azure"
+        reasoning:
+          reasoning:
+            effort: "high"
+        temperature: "default"
+        max_output_tokens: 128000
+      gemini_3_7_flash: *september8_gemini_vertex
+
+  frozen_dyad_myth_game_gpt_sonnet_n3:
+    <<: *frozen_dyad_myth_game_sonnet_gpt_n3
+    agent_models: ["gpt5_nano", "claude_sonnet_45"]
+    replicate_ids: [1, 3, 5]
+
+  frozen_dyad_game_myth_sonnet_gpt_n3:
+    <<: *frozen_dyad_myth_game_sonnet_gpt_n3
+    task_orders: [["game", "myth"]]
+
+  frozen_dyad_game_myth_gpt_sonnet_n3:
+    <<: *frozen_dyad_myth_game_sonnet_gpt_n3
+    agent_models: ["gpt5_nano", "claude_sonnet_45"]
+    task_orders: [["game", "myth"]]
+    replicate_ids: [1, 3, 5]
+
+  frozen_dyad_myth_game_gemini_gpt_n3:
+    <<: *frozen_dyad_myth_game_sonnet_gpt_n3
+    agent_models: ["gemini_3_7_flash", "gpt5_nano"]
+    replicate_ids: [0, 2, 4]
+
+  frozen_dyad_myth_game_gpt_gemini_n3:
+    <<: *frozen_dyad_myth_game_sonnet_gpt_n3
+    agent_models: ["gpt5_nano", "gemini_3_7_flash"]
+    replicate_ids: [1, 3, 5]
+
+  frozen_dyad_game_myth_gemini_gpt_n3:
+    <<: *frozen_dyad_myth_game_sonnet_gpt_n3
+    agent_models: ["gemini_3_7_flash", "gpt5_nano"]
+    task_orders: [["game", "myth"]]
+    replicate_ids: [0, 2, 4]
+
+  frozen_dyad_game_myth_gpt_gemini_n3:
+    <<: *frozen_dyad_myth_game_sonnet_gpt_n3
+    agent_models: ["gpt5_nano", "gemini_3_7_flash"]
+    task_orders: [["game", "myth"]]
+    replicate_ids: [1, 3, 5]
+
+  frozen_dyad_myth_game_sonnet_n5: &frozen_dyad_myth_game_sonnet_n5
+    <<: *reasoning_rerun_dyad_myth_game
+    models: ["claude_sonnet_45"]
+    myth_freeze_after_first: true
+    myth_prompt_arms:
+      - id: "memtest_memory_primary_frozen"
+        default: "myth_writing_default_game_directive"
+        later: "myth_writing_later_rounds_directive_memory_primary"
+    game_params_list: ["noisy2_crossmodel_negative_twotask_r3"]
+    replicate_ids: [0, 1, 2, 3, 4]
+    llm_settings: *sonnet45_openrouter_bedrock
+
+  frozen_dyad_game_myth_sonnet_n5:
+    <<: *frozen_dyad_myth_game_sonnet_n5
+    task_orders: [["game", "myth"]]
+
+  frozen_dyad_myth_game_gpt_n5:
+    <<: *frozen_dyad_myth_game_sonnet_n5
+    models: ["gpt5_nano"]
+    llm_settings: *gpt5nano_openrouter_azure
+
+  frozen_dyad_game_myth_gpt_n5:
+    <<: *frozen_dyad_myth_game_sonnet_n5
+    models: ["gpt5_nano"]
+    task_orders: [["game", "myth"]]
+    llm_settings: *gpt5nano_openrouter_azure
