@@ -4,24 +4,25 @@ Judges: deepseek, gemini-pro, glm, opus, qwen, sol. Items: 300.
 
 ## Panel alpha and pairwise kappa
 
-|                     |   send |   return |   conditionality |   noise |   derived_label |
-|:--------------------|-------:|---------:|-----------------:|--------:|----------------:|
-| alpha_panel         |   0.71 |     0.57 |             0.55 |    0.78 |            0.75 |
-| deepseek~gemini-pro |   0.63 |     0.47 |             0.26 |    0.66 |            0.69 |
-| deepseek~glm        |   0.68 |     0.6  |             0.42 |    0.71 |            0.67 |
-| deepseek~opus       |   0.65 |     0.6  |             0.39 |    0.74 |            0.71 |
-| deepseek~qwen       |   0.69 |     0.68 |             0.44 |    0.67 |            0.72 |
-| deepseek~sol        |   0.55 |     0.55 |             0.32 |    0.63 |            0.63 |
-| gemini-pro~glm      |   0.74 |     0.39 |             0.51 |    0.81 |            0.8  |
-| gemini-pro~opus     |   0.79 |     0.51 |             0.61 |    0.87 |            0.78 |
-| gemini-pro~qwen     |   0.68 |     0.43 |             0.52 |    0.79 |            0.8  |
-| gemini-pro~sol      |   0.82 |     0.73 |             0.77 |    0.86 |            0.82 |
-| glm~opus            |   0.8  |     0.61 |             0.7  |    0.88 |            0.81 |
-| glm~qwen            |   0.75 |     0.63 |             0.66 |    0.84 |            0.78 |
-| glm~sol             |   0.7  |     0.51 |             0.6  |    0.82 |            0.75 |
-| opus~qwen           |   0.74 |     0.64 |             0.7  |    0.85 |            0.82 |
-| opus~sol            |   0.72 |     0.6  |             0.69 |    0.84 |            0.74 |
-| qwen~sol            |   0.68 |     0.59 |             0.63 |    0.77 |            0.8  |
+|                              |   send |   return |   conditionality |   noise |   derived_label |
+|:-----------------------------|-------:|---------:|-----------------:|--------:|----------------:|
+| alpha_panel                  |   0.71 |     0.57 |             0.55 |    0.78 |            0.75 |
+| alpha_panel_no_label_counted |   0.71 |     0.56 |             0.54 |    0.78 |            0.7  |
+| deepseek~gemini-pro          |   0.63 |     0.47 |             0.26 |    0.66 |            0.69 |
+| deepseek~glm                 |   0.68 |     0.6  |             0.42 |    0.71 |            0.67 |
+| deepseek~opus                |   0.65 |     0.6  |             0.39 |    0.74 |            0.71 |
+| deepseek~qwen                |   0.69 |     0.68 |             0.44 |    0.67 |            0.72 |
+| deepseek~sol                 |   0.55 |     0.55 |             0.32 |    0.63 |            0.63 |
+| gemini-pro~glm               |   0.74 |     0.39 |             0.51 |    0.81 |            0.8  |
+| gemini-pro~opus              |   0.79 |     0.51 |             0.61 |    0.87 |            0.78 |
+| gemini-pro~qwen              |   0.68 |     0.43 |             0.52 |    0.79 |            0.8  |
+| gemini-pro~sol               |   0.82 |     0.73 |             0.77 |    0.86 |            0.82 |
+| glm~opus                     |   0.8  |     0.61 |             0.7  |    0.88 |            0.81 |
+| glm~qwen                     |   0.75 |     0.63 |             0.66 |    0.84 |            0.78 |
+| glm~sol                      |   0.7  |     0.51 |             0.6  |    0.82 |            0.75 |
+| opus~qwen                    |   0.74 |     0.64 |             0.7  |    0.85 |            0.82 |
+| opus~sol                     |   0.72 |     0.6  |             0.69 |    0.84 |            0.74 |
+| qwen~sol                     |   0.68 |     0.59 |             0.63 |    0.77 |            0.8  |
 
 
 ## Test-retest (k0 vs k1)
@@ -31,9 +32,9 @@ Judges: deepseek, gemini-pro, glm, opus, qwen, sol. Items: 300.
 | deepseek   |             0.87 |            0.98 |    0.91 |     0.94 |   0.98 |
 | gemini-pro |             1    |            1    |    1    |     1    |   1    |
 | glm        |             0.92 |            0.96 |    0.98 |     0.86 |   0.97 |
-| opus       |             0.98 |            1    |    0.96 |     0.98 |   0.98 |
+| opus       |             0.98 |            0.98 |    0.96 |     0.98 |   0.98 |
 | qwen       |             0.89 |            0.89 |    0.93 |     0.91 |   0.9  |
-| sol        |             0.95 |            0.92 |    0.98 |     0.83 |   0.93 |
+| sol        |             0.95 |            0.89 |    0.98 |     0.83 |   0.93 |
 
 
 ## Agreement with the majority of the other judges (by writing family)
@@ -78,6 +79,17 @@ Judges: deepseek, gemini-pro, glm, opus, qwen, sol. Items: 300.
 |:--------------|-----------------:|--------:|
 | old_glm_label |             0.23 |    0.44 |
 | old_ds_label  |             0.32 |    0.6  |
+
+
+## Like-for-like: GLM vs DeepSeek, old labels vs v2 derived label
+
+Same two judges on the same items. Only the first row is a fair comparison; the old kappa 0.53 (all n5 myths) and the panel alpha above are not comparable with each other.
+
+| items                                                    |   n |   old_kappa |   v2_kappa |   v2_minus_old |   ci_low |   ci_high |
+|:---------------------------------------------------------|----:|------------:|-----------:|---------------:|---------:|----------:|
+| random + human90 (fair comparison)                       | 150 |       0.633 |      0.594 |         -0.038 |   -0.184 |     0.113 |
+| old-disagreement strata (selected for low old agreement) |  90 |      -0.278 |      0.654 |          0.932 |    0.73  |     1.132 |
+| all calibration items                                    | 300 |       0.278 |      0.672 |          0.394 |    0.269 |     0.509 |
 
 
 ## Derived-label distribution per judge

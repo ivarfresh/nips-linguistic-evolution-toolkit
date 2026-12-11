@@ -37,6 +37,14 @@ def kappa(a: pd.Series, b: pd.Series) -> float:
     return (po - pe) / (1 - pe) if pe < 1 else np.nan
 
 
+NO_LABEL = "(no label)"
+
+
+def with_missing(x: pd.Series) -> pd.Series:
+    """Treat a missing label as its own answer (a judge that gave no label disagrees with one that did)."""
+    return x.astype(object).where(x.notna(), NO_LABEL)
+
+
 def kripp_alpha(table: pd.DataFrame) -> float:
     """Nominal Krippendorff's alpha; rows = items, columns = coders, NaN = missing."""
     vals = table.astype(object).where(table.notna(), None).values.tolist()
@@ -77,6 +85,35 @@ def load(tag: str, sample: int) -> dict[str, pd.DataFrame]:
     return out
 
 
+def like_for_like(meta: pd.DataFrame, tab: pd.DataFrame, n_boot: int = 2000) -> list[str]:
+    """Old vs v2 agreement for the SAME judge pair (GLM, DeepSeek) on the SAME items.
+
+    The panel alpha above is not comparable with the old kappa 0.53: different judges, and a
+    sample that over-represents myths the old judges disagreed on. Only the strata drawn
+    without regard to old agreement (random, human90) give a fair comparison.
+    """
+    rows, rng = [], np.random.default_rng(0)
+    strata = {"random + human90 (fair comparison)": meta["stratum"].str.startswith(("random", "human90")),
+              "old-disagreement strata (selected for low old agreement)": meta["stratum"].str.contains("disagree"),
+              "all calibration items": meta["stratum"].notna()}
+    for name, mask in strata.items():
+        ids = meta.index[mask]
+        old = kappa(meta.loc[ids, "old_glm_label"], meta.loc[ids, "old_ds_label"])
+        new = kappa(tab.loc[ids, "glm"], tab.loc[ids, "deepseek"])
+        boot = []
+        for _ in range(n_boot):
+            pick = rng.choice(ids, len(ids))
+            boot.append(kappa(tab.loc[pick, "glm"], tab.loc[pick, "deepseek"])
+                        - kappa(meta.loc[pick, "old_glm_label"], meta.loc[pick, "old_ds_label"]))
+        low, high = np.nanpercentile(boot, [2.5, 97.5])
+        rows.append({"items": name, "n": len(ids), "old_kappa": old, "v2_kappa": new,
+                     "v2_minus_old": new - old, "ci_low": low, "ci_high": high})
+    return ["## Like-for-like: GLM vs DeepSeek, old labels vs v2 derived label\n",
+            "Same two judges on the same items. Only the first row is a fair comparison; the old "
+            "kappa 0.53 (all n5 myths) and the panel alpha above are not comparable with each other.\n",
+            pd.DataFrame(rows).round(3).to_markdown(index=False), "\n"]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", default="calibration_sample")
@@ -96,7 +133,8 @@ def main() -> None:
     rows = []
     for f in FIELDS:
         tab = pd.DataFrame({j: main_[j][f] for j in judges}).reindex(meta.index)
-        rec = {"field": f, "alpha_panel": kripp_alpha(tab)}
+        rec = {"field": f, "alpha_panel": kripp_alpha(tab),
+               "alpha_panel_no_label_counted": kripp_alpha(tab.apply(with_missing))}
         for a, b in combinations(judges, 2):
             rec[f"{a}~{b}"] = kappa(tab[a], tab[b])
         rows.append(rec)
@@ -111,9 +149,10 @@ def main() -> None:
             continue
         ids = retest[j].index.intersection(main_[j].index)
         for f in FIELDS:
-            a, b = main_[j].loc[ids, f], retest[j].loc[ids, f]
+            # a field missing in one run and present in the other is a disagreement, not a dropped item
+            a, b = with_missing(main_[j].loc[ids, f]), with_missing(retest[j].loc[ids, f])
             rows.append({"judge": j, "field": f, "n": len(ids),
-                         "agree": (a.astype(str) == b.astype(str)).mean(), "kappa": kappa(a, b)})
+                         "agree": (a == b).mean(), "kappa": kappa(a, b)})
     if rows:
         rt = pd.DataFrame(rows)
         rt.round(3).to_csv(OUT / "test_retest.csv", index=False)
@@ -147,6 +186,8 @@ def main() -> None:
                         "agree": (meta[col].astype(str) == meta["panel_label"].astype(str))[meta["panel_label"].notna() & meta[col].notna()].mean()})
     if old:
         lines += ["## Derived label (panel majority) vs old labels\n", pd.DataFrame(old).round(2).to_markdown(index=False), "\n"]
+    if {"glm", "deepseek"} <= set(judges) and {"old_glm_label", "old_ds_label"} <= set(meta.columns):
+        lines += like_for_like(meta, tab)
     dist = pd.DataFrame({j: main_[j]["derived_label"].value_counts(normalize=True) for j in judges}).round(2)
     lines += ["## Derived-label distribution per judge\n", dist.to_markdown(), "\n"]
     meta[["panel_label"]].to_csv(DATA / "calibration_panel_label.csv")
