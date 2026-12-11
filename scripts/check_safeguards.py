@@ -6,6 +6,8 @@ import json
 import shlex
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -20,6 +22,8 @@ from src.utils import DIRECT_MODEL_ALIASES
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE = ROOT / "tests/fixtures/safeguards_legacy_baseline.json"
+OUTPUT_ROOTS = ("data/analysis/", "docs/figures/", "data/plots/")
+HOW_TO_FIX = "save figures with analyses._shared.publish_figure; see docs/safeguards-usage.md section 3"
 RUNNERS = {
     "experiments/run_noisy_batch.py": "config/experiments_noisy.yaml",
     "scripts/run_noisy_missing.py": "config/experiments_noisy.yaml",
@@ -106,24 +110,68 @@ def check_launcher(path, root=ROOT):
 def check_output(directory, files):
     manifest = directory / "provenance.json"
     if not manifest.is_file():
-        raise ValueError(f"{directory}: missing provenance.json")
+        raise ValueError(f"{directory}: missing provenance.json ({HOW_TO_FIX})")
     document = json.loads(manifest.read_text())
     validate_output_provenance(document)
     expected = {str(path.relative_to(directory)): file_hash(path) for path in files if path != manifest}
     if not expected or document.get("outputs") != expected:
-        raise ValueError(f"{directory}: output hashes are missing, stale, or incomplete")
+        raise ValueError(f"{directory}: output hashes are missing, stale, or incomplete ({HOW_TO_FIX})")
+
+
+def output_groups(root, files):
+    groups = {}
+    for path in files:
+        relative = path.relative_to(root).as_posix()
+        if relative.startswith(OUTPUT_ROOTS):
+            parts = path.relative_to(root).parts
+            directory = root.joinpath(*parts[:3]) if len(parts) > 3 else path.parent
+            groups.setdefault(directory, set()).add(path)
+    return groups
+
+
+def check_output_group(root, directory, files, baseline):
+    signature = digest({str(path.relative_to(directory)): file_hash(path) for path in files})
+    if baseline["outputs"].get(str(directory.relative_to(root))) != signature:
+        check_output(directory, files)
+
+
+def commit_output_problems(commit, base, root=ROOT, baseline=None):
+    """Problems in the output folders that `commit` changes relative to `base`.
+
+    Reads the commit, not the working tree, so unfinished local files do not count.
+    """
+    baseline = baseline if baseline is not None else json.loads(BASELINE.read_text())
+
+    def git(*arguments):
+        return subprocess.check_output(["git", *arguments], cwd=root)
+
+    def names(output):
+        return {root / name for name in output.decode().split("\0") if name}
+
+    fork = git("merge-base", base, commit).decode().strip()
+    changed = output_groups(root, names(git("diff", "--name-only", "--no-renames", "-z", fork, commit, "--", *OUTPUT_ROOTS)))
+    present = output_groups(root, names(git("ls-tree", "-r", "--name-only", "-z", commit, "--", *OUTPUT_ROOTS)))
+    problems = []
+    for directory in sorted(changed.keys() & present.keys()):
+        name = directory.relative_to(root).as_posix()
+        with tempfile.TemporaryDirectory() as temporary:
+            archive = Path(temporary) / "commit.tar"
+            git("archive", "--format=tar", f"--output={archive}", commit, "--", name)
+            copy = Path(temporary) / "tree"
+            with tarfile.open(archive) as tar:
+                tar.extractall(copy, filter="data")
+            files = {copy / path.relative_to(root) for path in present[directory]}
+            try:
+                check_output_group(copy, copy / name, files, baseline)
+            except ValueError as error:
+                problems.append(str(error).replace(f"{copy}/", ""))
+    return problems
 
 
 def repository_state(root=ROOT):
     listed = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root).decode().split("\0")
     files = {root / name for name in listed if name}
-    groups = {}
-    for path in files:
-        relative = path.relative_to(root).as_posix()
-        if relative.startswith(("data/analysis/", "docs/figures/", "data/plots/")):
-            parts = path.relative_to(root).parts
-            directory = root.joinpath(*parts[:3]) if len(parts) > 3 else path.parent
-            groups.setdefault(directory, set()).add(path)
+    groups = output_groups(root, files)
     launchers = {path for path in files if path.parent == root / "scripts" and path.name.startswith("launch_")}
     return launchers, groups
 
@@ -160,13 +208,19 @@ def check_repository(root=ROOT, baseline=None):
         if expected != file_hash(path) and not legacy_launcher_opt_in(path, expected):
             check_launcher(path, root)
     for directory, files in groups.items():
-        signature = digest({str(path.relative_to(directory)): file_hash(path) for path in files})
-        if baseline["outputs"].get(str(directory.relative_to(root))) != signature:
-            check_output(directory, files)
+        check_output_group(root, directory, files, baseline)
 
 
 def main():
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--commit", help="only check the output folders this commit changes (used by scripts/hooks/pre-push)")
+    parser.add_argument("--base", default="origin/main", help="with --commit: the branch to compare against")
+    args = parser.parse_args()
+    if args.commit:
+        problems = commit_output_problems(args.commit, args.base)
+        print("\n".join(problems))
+        # 3 means "found a problem"; a crash exits 1, which the hook does not treat as a reason to block
+        sys.exit(3 if problems else 0)
     check_repository()
     print("Safeguard configuration, launcher, and output checks passed")
 

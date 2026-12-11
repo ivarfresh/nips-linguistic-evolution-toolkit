@@ -141,7 +141,36 @@ establish matched effort.
 The cooperation-ratio and resources-max plot CLIs accept `--comparison-spec`
 and `--legacy-reason`. They check the selected runs before creating output
 directories. They write `provenance.json` with input hashes, recorded conditions,
-declared/observed differences, and output hashes. Other analysis writers can use:
+declared/observed differences, and output hashes.
+
+**New figures: use `publish_figure`** (`analyses/_shared.py`). It saves the files and
+their `provenance.json` together, so a re-render refreshes both:
+
+```python
+with publish_figure(ROOT / "docs/figures/my_figure_20261212", inputs=[DECISIONS_CSV]) as out:
+    fig.savefig(out / "my_figure.png")
+```
+
+- `inputs=` lists the files the figure is made from. Each is recorded with its hash and,
+  when a `provenance.json` beside it vouches for it, a link to that record (`recorded_in`).
+  `recorded_in: null` means the runs behind that file are not recorded. A record with only
+  input files has `provenance_version` 3.
+- `runs=` lists raw simulation finals. Their settings are compared exactly as above, with
+  `allowed_differences`, `pools`/`pool_reason` and `legacy_reason`. The record is version 2,
+  plus `inputs` if both are given. A simulation final passed through `inputs=` is refused.
+- The folder must sit directly under `docs/figures/` (or `data/plots/`, `data/analysis/`) and
+  belong to one script. Files the call did not make raise an error, except `README.md`, which
+  is kept. Rerun the script after editing that README, because its hash is recorded too.
+- If rendering fails, the existing folder is left unchanged.
+
+The record lists what the script declared. It cannot detect an input that was left out, so
+review still has to compare `inputs=` and `runs=` with what the code reads.
+
+`scripts/install_git_hooks.sh` installs a pre-push hook (once per clone; worktrees share it)
+that runs `scripts/check_safeguards.py --commit <sha>`. It checks only the figure folders the
+pushed commits change relative to `origin/main`, and ignores uncommitted files.
+
+To write a record for an existing folder made directly from raw runs:
 
 ```sh
 python3 scripts/write_provenance.py OUTPUT_DIR FINAL_RUN.json --comparison-spec comparison.json
