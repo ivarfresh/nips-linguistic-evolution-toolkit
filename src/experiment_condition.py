@@ -303,9 +303,36 @@ def check_pooled_conditions(conditions_by_path, pools, allowed_differences=None)
     return per_pool, cross
 
 
+def simulation_output_path(path):
+    """True for anything a simulation writes (finals, results, checkpoints): those go through runs=."""
+    path = str(path).replace("\\", "/")
+    return "data/json/" in path or path.endswith(NON_FINAL_SUFFIXES)
+
+
+def validate_input_files(inputs):
+    if not isinstance(inputs, list) or not inputs:
+        raise ConditionMismatchError("Provenance inputs must be a non-empty list of files")
+    for item in inputs:
+        if not isinstance(item, dict) or not item.get("path") or not re.fullmatch(r"[0-9a-f]{64}", str(item.get("sha256"))):
+            raise ConditionMismatchError("Every input file needs a path and SHA-256")
+        if "recorded_in" not in item:
+            raise ConditionMismatchError("Every input file needs recorded_in (a provenance.json, or null when its runs are unrecorded)")
+        if simulation_output_path(item["path"]):
+            raise ConditionMismatchError(f"{item['path']} is simulation output: record it as a run (version 2), not an input file")
+    if len({item["path"] for item in inputs}) != len(inputs):
+        raise ConditionMismatchError("Duplicate input file in output provenance")
+
+
 def validate_output_provenance(document):
+    """Version 2 lists raw runs (optionally also input files); version 3 lists input files only."""
+    if isinstance(document, dict) and document.get("provenance_version") == 3:
+        if "runs" in document:
+            raise ConditionMismatchError("Version 3 provenance is for input files only; record raw runs with version 2")
+        return validate_input_files(document.get("inputs"))
     if not isinstance(document, dict) or document.get("provenance_version") != 2:
-        raise ConditionMismatchError("Output provenance must use version 2")
+        raise ConditionMismatchError("Output provenance must use version 2 (raw runs) or 3 (input files only)")
+    if "inputs" in document:
+        validate_input_files(document["inputs"])
     runs = document.get("runs")
     if not isinstance(runs, list) or not runs or document.get("n_runs") != len(runs):
         raise ConditionMismatchError("Output provenance has an invalid run count")
