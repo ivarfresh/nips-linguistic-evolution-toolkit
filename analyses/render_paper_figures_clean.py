@@ -244,7 +244,8 @@ def main() -> None:
         lambda: run_marker_rates({"cross_family_marker_rates.png": "figures/mid_tier_n10/cross_family_marker_rates.png"}),
         # Main-text figures and the figures this branch draws itself.
         lambda: run_script("analyses/dyad_resources_boxplots_clean.py", [],
-                           {"dyad_resources_boxplots.png": "figures/mid_tier_n10/mid_tier_n10_resources_boxplots.png"}),
+                           {"dyad_resources_boxplots.png": "figures/mid_tier_n10/mid_tier_n10_resources_boxplots.png",
+                            "dyad_send_per_round.png": "figures/mid_tier_n10/dyad_send_per_round.png"}),
         lambda: run_script("analyses/population_ladder_nine_panels.py", [],
                            {"population_resources_boxplots_two_rows.png": "figures/mid_tier_n10/population_resources_boxplots_nine_panels.png",
                             "population_send_per_round_two_rows.png": "figures/mid_tier_n10/population_send_per_round_nine_panels.png",
