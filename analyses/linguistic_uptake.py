@@ -348,8 +348,9 @@ def plot_excess(summary: pd.DataFrame) -> None:
     configure_matplotlib()
     order = [(2, "homogeneous"), (2, "mixed, other family"), (8, "homogeneous"),
              (8, "mixed, same family"), (8, "mixed, other family")]
-    labels = ["2-agent\nhomogeneous", "2-agent mixed\nshown other\nfamily", "8-agent\nhomogeneous",
-              "8-agent mixed\nshown same\nfamily", "8-agent mixed\nshown other\nfamily"]
+    # Paper naming convention; matches LABELS in plot_word_adoption_panel.py.
+    labels = ["single-model\ndyads", "mixed dyads\nshown other\nfamily", "single-model\npopulations",
+              "mixed populations\nshown same\nfamily", "mixed populations\nshown other\nfamily"]
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.6))
     for ax, metric, title, scale in ((axes[0], "adopt", "New words taken from the myth", 100),
                                      (axes[1], "cos", "Meaning closeness to the myth", 1)):
@@ -377,9 +378,8 @@ def plot_excess(summary: pd.DataFrame) -> None:
     lo = min(summary["cos_null_mean"].min(), summary["cos_parent_mean"].min())
     axes[1].set_ylim(max(0, lo - 0.1), 1)
     axes[0].set_ylim(0, axes[0].get_ylim()[1] * 1.12)
-    fig.suptitle("Agents reuse the language of the myth they were shown (bars: mean over runs, whiskers: 95% CI)\n"
-                 "Above each pair: paired Wilcoxon over runs, shown minus unseen (uncorrected; "
-                 "* p<.05, ** p<.01, *** p<.001); runs where shown > unseen", fontsize=9)
+    # No title: paper figures carry no titles; the caption explains bars, whiskers and stars
+    # (paired Wilcoxon over runs, shown minus unseen, uncorrected; runs where shown > unseen).
     fig.tight_layout()
     fig.savefig(FIGS / "language_reuse_shown_vs_unseen.png", dpi=200)
     plt.close(fig)
