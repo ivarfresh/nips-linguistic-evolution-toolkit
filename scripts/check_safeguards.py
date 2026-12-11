@@ -163,8 +163,9 @@ def commit_output_problems(commit, base, root=ROOT, baseline=None):
             files = {copy / path.relative_to(root) for path in present[directory]}
             try:
                 check_output_group(copy, copy / name, files, baseline)
-            except ValueError as error:
-                problems.append(str(error).replace(f"{copy}/", ""))
+            except Exception as error:  # a malformed record must block the push, not crash the hook open
+                problems.append(f"{error}".replace(f"{copy}/", "") if isinstance(error, ValueError)
+                                else f"{name}: provenance.json is malformed ({type(error).__name__}: {error})")
     return problems
 
 

@@ -238,3 +238,39 @@ def test_commit_check_reads_the_commit_and_only_changed_folders(tmp_path):
     git("rm", "-rq", "docs/figures/bad")
     git("commit", "-qm", "remove it")
     assert problems() == []
+
+
+def test_version3_record_cannot_cite_simulation_output(tmp_path):
+    from src.experiment_condition import ConditionMismatchError, validate_output_provenance
+
+    root, table, directory = figure_repo(tmp_path)
+    results = root / "data/json/x/run.results.json"
+    results.parent.mkdir(parents=True)
+    results.write_text("{}")
+    with pytest.raises(ValueError, match="simulation output"):
+        publish(root, directory, inputs=[results])
+    forged = {"provenance_version": 3, "outputs": {"figure.png": "0" * 64},
+              "inputs": [{"path": "data/json/x/final.json", "sha256": "0" * 64, "recorded_in": None}]}
+    with pytest.raises(ConditionMismatchError, match="simulation output"):
+        validate_output_provenance(forged)
+
+
+def test_commit_check_blocks_a_malformed_record(tmp_path):
+    from scripts.check_safeguards import commit_output_problems
+
+    root, _, directory = figure_repo(tmp_path)
+
+    def git(*arguments):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                        "-c", "core.hooksPath=/dev/null", *arguments], cwd=root, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    git("branch", "base")
+    directory.mkdir()
+    (directory / "figure.png").write_bytes(b"image")
+    (directory / "provenance.json").write_text(json.dumps({"provenance_version": 2, "n_runs": 1, "runs": ["x"]}))
+    git("add", "-A")
+    git("commit", "-qm", "malformed record")
+    problems = commit_output_problems("HEAD", "base", root, {"outputs": {}})
+    assert len(problems) == 1 and "malformed" in problems[0]

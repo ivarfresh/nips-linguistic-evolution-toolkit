@@ -16,7 +16,7 @@ from typing import Dict, Optional, Sequence
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.experiment_condition import FULL_STATE_KEYS, check_conditions, comparison_condition, read_final_run
+from src.experiment_condition import FULL_STATE_KEYS, check_conditions, comparison_condition, read_final_run, simulation_output_path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECKED_ROOTS = ("docs/figures", "data/plots", "data/analysis")  # as in scripts/check_safeguards.py
@@ -93,12 +93,14 @@ def _input_record(path: Path, root: Path) -> dict:
     def name(p):
         return p.relative_to(root).as_posix() if p.is_relative_to(root) else str(p)
 
+    if simulation_output_path(path):
+        raise ValueError(f"{name(path)} is simulation output: pass final runs in runs=, not inputs=, so their settings are checked")
     if path.suffix == ".json":
         content = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(content, dict) and FULL_STATE_KEYS.issubset(content):
             raise ValueError(f"{name(path)} is a simulation run: pass it in runs=, not inputs=, so its settings are checked")
     digest, recorded_in = _sha256(path), None
-    for parent in path.parents:
+    for parent in (path.parents if path.is_relative_to(root) else ()):
         manifest = parent / "provenance.json"
         if manifest.is_file() and manifest != path:
             listed = json.loads(manifest.read_text(encoding="utf-8")).get("outputs", {}).get(path.relative_to(parent).as_posix())
@@ -109,6 +111,18 @@ def _input_record(path: Path, root: Path) -> dict:
         if parent == root:
             break
     return {"path": name(path), "sha256": digest, "recorded_in": recorded_in}
+
+
+def _git_ignored(root: Path, paths) -> list[str]:
+    """Repository-relative names of the paths git ignores (none outside a git checkout)."""
+    import subprocess
+
+    names = [p.relative_to(root).as_posix() for p in paths if p.is_relative_to(root)]
+    if not names:
+        return []
+    result = subprocess.run(["git", "check-ignore", "--no-index", "--stdin", "-z"], cwd=root,
+                            input="\0".join(names).encode(), capture_output=True)
+    return [name for name in result.stdout.decode().split("\0") if name] if result.returncode in (0, 1) else []
 
 
 @contextmanager
@@ -153,14 +167,20 @@ def publish_figure(directory, *, inputs=(), runs=(), allowed_differences=None, l
             raise ValueError("publish_figure writes provenance.json itself")
         if [_sha256(p) for p in inputs] != [r["sha256"] for r in records] or [_sha256(p) for p in runs] != run_hashes:
             raise ValueError("An input changed while the figure was being made; run it again")
-        existing = {p.relative_to(directory).as_posix() for p in directory.rglob("*")
-                    if p.is_file() and p.name != ".DS_Store"} if directory.exists() else set()
+        on_disk = [p for p in directory.rglob("*") if p.is_file()] if directory.exists() else []
+        hidden = set(_git_ignored(root, on_disk))
+        existing = {p.relative_to(directory).as_posix() for p in on_disk
+                    if p.name != ".DS_Store" and p.relative_to(root).as_posix() not in hidden}
         foreign = sorted(existing - made - {"provenance.json", "README.md"})
         if foreign:
             raise ValueError(f"{directory} has files this call did not make: {', '.join(foreign)}. "
                              "Use a folder of its own, or delete them if they are old versions of this figure")
         if "README.md" in existing and "README.md" not in made:
             shutil.copyfile(directory / "README.md", stage / "README.md")
+        ignored = _git_ignored(root, [directory / p.relative_to(stage) for p in stage.rglob("*") if p.is_file()])
+        if ignored:
+            raise ValueError(f"git ignores {', '.join(ignored)}, so CI would never see them: save them outside "
+                             "this folder or change .gitignore")
         outputs = sorted(p for p in stage.rglob("*") if p.is_file())
         if runs:
             document = output_provenance(runs, outputs, allowed_differences, legacy_reason,
