@@ -5,11 +5,13 @@ Paper Figure 3 shows 6 of the 15 two-family splits (1+7, 2+6, 4+4, 6+2, 7+1 for 
 family pairs). The other 9 were run on 2026-11-23/27 (PR #50; Gemini via Vertex AI so
 the answering model is gemini-3.7-flash, checked on every call by the launcher audit).
 This script pools the paper's n = 10 tables with the new runs and draws one row per
-family pair. Each single-model population is drawn once, in the first row it belongs to:
+family pair. Each row runs from one single-model population to the other, so every
+single-model population is drawn twice, from the same runs (Edward, email 2026-12-08:
+"double subplots + explanation" in the caption):
 
-  row 1  8 GPT ... GPT/Gemini splits ... 8 Gemini
-  row 2        ... GPT/Sonnet splits ... 8 Sonnet   (GPT-heavy end on the left)
-  row 3        ... Sonnet/Gemini splits ...         (Sonnet-heavy end on the left)
+  row 1  8 GPT    ... GPT/Gemini splits    ... 8 Gemini
+  row 2  8 GPT    ... GPT/Sonnet splits    ... 8 Sonnet
+  row 3  8 Sonnet ... Sonnet/Gemini splits ... 8 Gemini
 
 Inputs:
   docs/figures/mixed_vs_average_n10_20261001/population_{agent_finals,games}.csv  (paper, 270 runs)
@@ -79,16 +81,8 @@ def name(left: str, n_left: int, right: str) -> str:
 
 
 def layout():
-    """Each panel once: a single-model population already shown in an earlier row is left out."""
-    seen, rows = set(), []
-    for label, left, right in ROWS:
-        row = []
-        for n in [8, *SPLITS, 0]:
-            c = name(left, n, right)
-            row.append(None if c in seen else c)
-            seen.add(c)
-        rows.append((label, row))
-    return rows
+    """One full ladder per family pair; each single-model population appears in two rows."""
+    return [(label, [name(left, n, right) for n in [8, *SPLITS, 0]]) for label, left, right in ROWS]
 
 
 def new_paths(new_root: Path):
@@ -133,6 +127,21 @@ def new_tables(new_root: Path):
     return pd.DataFrame(games), pd.DataFrame(agents)
 
 
+def pooled_tables(new_root: Path):
+    """The paper's n = 10 tables plus the November runs, with one name per composition."""
+    old_agents = pd.read_csv(N10 / "population_agent_finals.csv")
+    old_games = pd.read_csv(N10 / "population_games.csv")
+    assert old_agents["path"].nunique() == old_games["path"].nunique() == 270
+    new_games, new_agents = new_tables(new_root)
+    for df in (old_agents, old_games, new_agents, new_games):
+        df["composition"] = df["composition"].map(canonical)
+    new = set(new_agents["composition"])
+    assert len(new) == 9 and not new & set(old_agents["composition"]), sorted(new)
+
+    return (pd.concat([old_agents, new_agents], ignore_index=True),
+            pd.concat([old_games, new_games], ignore_index=True))
+
+
 def draw_box(ax, per_run, composition):
     for pos, task_order in enumerate(po.TASK_ORDERS, 1):
         v = np.sort(per_run[(per_run["composition"] == composition) & (per_run["task_order"] == task_order)]["final_balance"].to_numpy())
@@ -162,27 +171,25 @@ def draw_round(ax, stats, composition):
     ax.grid(alpha=0.2)
 
 
-def plot(draw, data, ylabel, filename, new, legend):
+def plot(draw, data, ylabel, filename, legend):
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
 
     rows = layout()
     ncols = 7
     fig = plt.figure(figsize=(17, 3.4 * len(rows) + 0.5))
-    # Every panel sits in its ladder column, so the same split lines up across rows;
-    # a single-model population already shown in an earlier row leaves its cell empty.
+    # Every panel sits in its ladder column, so the same split lines up across rows.
     grid = fig.add_gridspec(len(rows), ncols)
     shared = None
     for r, (row_label, compositions) in enumerate(rows):
-        panels = [(col, c) for col, c in enumerate(compositions) if c is not None]
-        for i, (col, composition) in enumerate(panels):
+        for col, composition in enumerate(compositions):
             ax = fig.add_subplot(grid[r, col], sharey=shared)
             shared = shared or ax
             draw(ax, data, composition)
             title = composition.replace(" + ", " +\n") if "+" in composition else composition
             ax.set_title(title, fontsize=9.5, fontweight="bold")
             ax.spines[["top", "right"]].set_visible(False)
-            if i:
+            if col:
                 ax.tick_params(labelleft=False)
             else:
                 ax.set_ylabel(row_label, fontsize=10.5, fontweight="bold", labelpad=8)
@@ -207,6 +214,7 @@ def main():
     ap.add_argument("--new-root", type=Path, default=NEW_ROOT, help="checkout holding the Nov 2026 run data")
     ap.add_argument("--old-root", type=Path, default=OLD_ROOT, help="checkout holding the paper's run finals")
     ap.add_argument("--provenance-only", action="store_true", help="only rewrite provenance.json")
+    ap.add_argument("--replot", action="store_true", help="redraw from the saved CSVs, then rewrite provenance.json")
     args = ap.parse_args()
     if args.provenance_only:
         write_provenance(args.new_root.resolve(), args.old_root.resolve())
@@ -214,30 +222,25 @@ def main():
     configure_matplotlib()
     OUTPUT.mkdir(parents=True, exist_ok=True)
 
-    old_agents = pd.read_csv(N10 / "population_agent_finals.csv")
-    old_games = pd.read_csv(N10 / "population_games.csv")
-    assert old_agents["path"].nunique() == old_games["path"].nunique() == 270
-    new_games, new_agents = new_tables(args.new_root.resolve())
-    for df in (old_agents, old_games, new_agents, new_games):
-        df["composition"] = df["composition"].map(canonical)
-    new = set(new_agents["composition"])
-    assert len(new) == 9 and not new & set(old_agents["composition"]), sorted(new)
-
-    agents = pd.concat([old_agents, new_agents], ignore_index=True)
-    games = pd.concat([old_games, new_games], ignore_index=True)
+    if args.replot:
+        agents = pd.read_csv(OUTPUT / "population_agent_finals.csv")
+        games = pd.read_csv(OUTPUT / "population_games.csv")
+    else:
+        agents, games = pooled_tables(args.new_root.resolve())
     per_run = agents.groupby(["composition", "task_order", "path"], sort=False)["final_balance"].mean().reset_index()
     n = per_run.groupby(["composition", "task_order"]).size()
-    shown = {c for _, cs in layout() for c in cs if c is not None}
+    shown = {c for _, cs in layout() for c in cs}
     assert shown <= set(n.index.get_level_values(0)), sorted(shown - set(n.index.get_level_values(0)))
     assert (n.loc[sorted(shown)] == 10).all(), n[n != 10]
 
-    agents.to_csv(OUTPUT / "population_agent_finals.csv", index=False)
-    games.to_csv(OUTPUT / "population_games.csv", index=False)
+    if not args.replot:
+        agents.to_csv(OUTPUT / "population_agent_finals.csv", index=False)
+        games.to_csv(OUTPUT / "population_games.csv", index=False)
     summary = per_run.groupby(["composition", "task_order"])["final_balance"].agg(n="size", mean="mean", sd="std").round(2).reset_index()
     summary.to_csv(OUTPUT / "resources_per_agent_summary.csv", index=False)
     stats = pr.per_round_stats(pr.run_round_ratios(games, "population"))
-    plot(draw_box, per_run, "Resources per agent", "population_resources_boxplots_full", new, legend=False)
-    plot(draw_round, stats, "Send fraction (sent / $5)", "population_send_per_round_full", new, legend=True)
+    plot(draw_box, per_run, "Resources per agent", "population_resources_boxplots_full", legend=False)
+    plot(draw_round, stats, "Send fraction (sent / $5)", "population_send_per_round_full", legend=True)
     write_provenance(args.new_root.resolve(), args.old_root.resolve())
     print(summary.to_string(index=False))
 
