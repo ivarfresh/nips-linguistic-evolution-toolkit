@@ -5,14 +5,21 @@ Keep this module minimal — only helpers duplicated in 2+ places belong here.
 
 import hashlib
 import json
+import os
+import shutil
 import sys
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, Optional, Sequence
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.experiment_condition import check_conditions, comparison_condition, read_final_run
+from src.experiment_condition import FULL_STATE_KEYS, check_conditions, comparison_condition, read_final_run
+
+ROOT = Path(__file__).resolve().parent.parent
+CHECKED_ROOTS = ("docs/figures", "data/plots", "data/analysis")  # as in scripts/check_safeguards.py
 
 
 def configure_matplotlib() -> None:
@@ -73,6 +80,99 @@ def write_output_provenance(output_dir, filepaths, *, allowed_differences=None, 
     outputs = [path for path in directory.rglob("*") if path.is_file() and path != directory / "provenance.json"]
     document = output_provenance(filepaths, outputs, allowed_differences, legacy_reason, output_root=directory)
     (directory / "provenance.json").write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+
+
+def _sha256(path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _input_record(path: Path, root: Path) -> dict:
+    """Name, hash and (if a provenance.json vouches for it) the record of one input file."""
+    path = Path(os.path.abspath(path))
+
+    def name(p):
+        return p.relative_to(root).as_posix() if p.is_relative_to(root) else str(p)
+
+    if path.suffix == ".json":
+        content = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(content, dict) and FULL_STATE_KEYS.issubset(content):
+            raise ValueError(f"{name(path)} is a simulation run: pass it in runs=, not inputs=, so its settings are checked")
+    digest, recorded_in = _sha256(path), None
+    for parent in path.parents:
+        manifest = parent / "provenance.json"
+        if manifest.is_file() and manifest != path:
+            listed = json.loads(manifest.read_text(encoding="utf-8")).get("outputs", {}).get(path.relative_to(parent).as_posix())
+            if listed is not None and listed != digest:
+                raise ValueError(f"{name(path)} changed after {name(manifest)} was written: regenerate that folder first")
+            recorded_in = name(manifest) if listed else None
+            break
+        if parent == root:
+            break
+    return {"path": name(path), "sha256": digest, "recorded_in": recorded_in}
+
+
+@contextmanager
+def publish_figure(directory, *, inputs=(), runs=(), allowed_differences=None, legacy_reason=None,
+                   pools=None, pool_reason=None, root=ROOT):
+    """Save a figure folder and its provenance.json in one step.
+
+        with publish_figure(ROOT / "docs/figures/my_figure_20261212", inputs=[DECISIONS]) as out:
+            fig.savefig(out / "my_figure.png")
+
+    ``inputs`` are the files the figure is made from (tables, judge labels, schedules);
+    ``runs`` are raw simulation finals, whose settings are compared as in
+    ``output_provenance`` (``allowed_differences``, ``pools``, ``legacy_reason``). List
+    everything the script reads: the record cannot tell if one is left out.
+
+    ``out`` is an empty temporary folder. The real folder is updated only if the block
+    succeeds and the inputs did not change meanwhile, so a failed render leaves it as it was.
+    One call owns one folder: files there that this call did not make raise an error
+    (README.md is kept). Use a separate folder for each script.
+    """
+    from src.experiment_condition import output_provenance, validate_output_provenance
+
+    root = Path(os.path.abspath(root))
+    directory = Path(os.path.abspath(directory))
+    inputs, runs = [Path(p) for p in inputs], [Path(p) for p in runs]
+    if not inputs and not runs:
+        raise ValueError("publish_figure needs inputs= and/or runs=: what is this figure made from?")
+    for checked in CHECKED_ROOTS:
+        if directory.is_relative_to(root / checked) and directory.parent != root / checked:
+            raise ValueError(f"{directory}: figure folders go directly under {checked}/ (CI checks one record per folder there)")
+    records = [_input_record(path, root) for path in inputs]
+    run_hashes = [_sha256(path) for path in runs]
+
+    with tempfile.TemporaryDirectory() as temporary:
+        stage = Path(temporary)
+        yield stage
+
+        made = {p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()}
+        if not made:
+            raise ValueError("publish_figure: nothing was saved into the folder it provides")
+        if "provenance.json" in made:
+            raise ValueError("publish_figure writes provenance.json itself")
+        if [_sha256(p) for p in inputs] != [r["sha256"] for r in records] or [_sha256(p) for p in runs] != run_hashes:
+            raise ValueError("An input changed while the figure was being made; run it again")
+        existing = {p.relative_to(directory).as_posix() for p in directory.rglob("*")
+                    if p.is_file() and p.name != ".DS_Store"} if directory.exists() else set()
+        foreign = sorted(existing - made - {"provenance.json", "README.md"})
+        if foreign:
+            raise ValueError(f"{directory} has files this call did not make: {', '.join(foreign)}. "
+                             "Use a folder of its own, or delete them if they are old versions of this figure")
+        if "README.md" in existing and "README.md" not in made:
+            shutil.copyfile(directory / "README.md", stage / "README.md")
+        outputs = sorted(p for p in stage.rglob("*") if p.is_file())
+        if runs:
+            document = output_provenance(runs, outputs, allowed_differences, legacy_reason,
+                                         output_root=stage, pools=pools, pool_reason=pool_reason)
+            if records:
+                document["inputs"] = records
+        else:
+            document = {"provenance_version": 3, "inputs": records,
+                        "outputs": {p.relative_to(stage).as_posix(): _sha256(p) for p in outputs}}
+        validate_output_provenance(document)
+        (stage / "provenance.json").write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+        shutil.copytree(stage, directory, dirs_exist_ok=True)
 
 
 def infer_endowment(

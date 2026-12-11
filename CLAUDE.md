@@ -323,6 +323,25 @@ Hold-out for files that are no longer wired into the live code but weren't delet
 3. Access game data via `sim_data.game_data` and conversation history via `sim_data.conversation_history`
 4. Add to `scripts/run_all_analyses.sh` in the `run_analysis()` function
 
+### Saving a Figure
+
+Save every figure or table under `docs/figures/` with `publish_figure`. It writes the
+`provenance.json` that CI requires; a plain `fig.savefig` there fails the PR.
+
+```python
+from analyses._shared import publish_figure
+
+with publish_figure(ROOT / "docs/figures/<name>_<YYYYMMDD>", inputs=[DECISIONS_CSV]) as out:
+    fig.savefig(out / "<name>.png")
+```
+
+- `inputs=`: every table, label file or schedule the script reads. `runs=`: raw simulation finals.
+- One folder per script, directly under `docs/figures/`.
+- After changing a figure, rerun its script. Do not edit `provenance.json` by hand.
+- Once per clone, run `scripts/install_git_hooks.sh` to check figure folders before each push.
+
+Details: `docs/safeguards-usage.md` §3.
+
 ## Data Structure
 
 ### SimulationData State
