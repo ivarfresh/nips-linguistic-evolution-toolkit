@@ -133,10 +133,18 @@ def test_unknown_reasoning_usage_is_not_zero(details, expected):
 
 @pytest.mark.parametrize("finish,outcome", [("stop", "complete"), ("length", "truncated"), ("content_filter", "blocked")])
 def test_finish_status_is_recorded(finish, outcome):
+    # A pinned call returns only complete answers; a cut-off or blocked one raises
+    # with the same usage record (rule D, 2026-12-11).
+    from src.utils import LLMRequestError
     client = mocked_openai(plan_for(), [], openai_response(finish=finish))
-    response = call_llm(client, "openai/gpt-5-nano", 0.8, [])
-    assert response["usage"]["finish_reason"] == finish
-    assert response["usage"]["outcome"] == outcome
+    if outcome == "complete":
+        usage = call_llm(client, "openai/gpt-5-nano", 0.8, [])["usage"]
+    else:
+        with pytest.raises(LLMRequestError, match=f"Incomplete response from LLM: {outcome}") as failure:
+            call_llm(client, "openai/gpt-5-nano", 0.8, [])
+        usage = failure.value.usage
+    assert usage["finish_reason"] == finish
+    assert usage["outcome"] == outcome
 
 
 def test_provider_error_stays_actionable_without_credentials(capsys, monkeypatch):
