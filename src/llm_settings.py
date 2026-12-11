@@ -11,6 +11,11 @@ class LLMSettingsError(ValueError):
 
 
 REQUIRED_FIELDS = {"provider", "reasoning", "temperature", "max_output_tokens"}
+# upstream: pin OpenRouter to one host (its provider slug, e.g. "amazon-bedrock"),
+# with no fallback. Used for models the vendor API has retired but a cloud host
+# still serves (Claude Sonnet 4.5 after 2026-11-30 is served by Bedrock only).
+OPTIONAL_FIELDS = {"upstream"}
+UPSTREAM_SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 REASONING_FIELDS = {
     "openai": {"reasoning_effort"},
     "anthropic": {"thinking", "output_config"},
@@ -40,13 +45,19 @@ def positive_integer(value, field):
 
 
 def validate_settings(block):
-    if not isinstance(block, dict) or set(block) != REQUIRED_FIELDS:
+    if not isinstance(block, dict) or not REQUIRED_FIELDS <= set(block) <= REQUIRED_FIELDS | OPTIONAL_FIELDS:
         raise LLMSettingsError(
             "llm_settings must contain exactly provider, reasoning, temperature, "
-            "and max_output_tokens; use explicit policies rather than environment defaults"
+            "and max_output_tokens (plus optional upstream for OpenRouter); "
+            "use explicit policies rather than environment defaults"
         )
     if not isinstance(block["provider"], str) or block["provider"] not in {*ENDPOINTS, "direct"}:
         raise LLMSettingsError("llm_settings.provider must name a provider or 'direct', never 'auto'")
+    if "upstream" in block:
+        if block["provider"] != "openrouter":
+            raise LLMSettingsError("upstream pins an OpenRouter host; it is only valid with provider 'openrouter'")
+        if not isinstance(block["upstream"], str) or not UPSTREAM_SLUG.fullmatch(block["upstream"]):
+            raise LLMSettingsError("upstream must be an OpenRouter provider slug such as 'amazon-bedrock'")
     if not isinstance(block["reasoning"], dict) or not block["reasoning"]:
         raise LLMSettingsError("reasoning must contain explicit provider-native parameters")
     temperature = block["temperature"]
@@ -151,6 +162,8 @@ def resolve_request_plan(model, block, aliases):
             raise LLMSettingsError("Anthropic thinking budget must be below the output cap")
     if provider == "openrouter":
         parameters["provider"] = {"require_parameters": True}
+        if "upstream" in block:
+            parameters["provider"].update(only=[block["upstream"]], allow_fallbacks=False)
     return RequestPlan(canonical({
         "version": 1,
         "model": model,

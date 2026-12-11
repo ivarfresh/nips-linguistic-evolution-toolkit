@@ -1,6 +1,6 @@
 # D015 — Narrow the reviewer follow-up
 
-- Recorded / last verified: 2026-11-27 / 2026-12-07
+- Recorded / last verified: 2026-11-27 / 2026-12-11
 - Decision status: agreed revision scope; write-without-reading, read-without-writing, and R2-start onset sensitivity runs completed and audited (154/154).
 - Scope: retain two new myth conditions and use existing evidence for the other reviewer points. Skip other unrun controls for this revision.
 - Decision authority: Ivar's 2026-11-27 conversation, relaying Edward Hughes's recommendation and directing manuscript TODOs; team meeting 2026-11-27 (Ivar, Aron, Edward) per Gemini-written notes; Ivar's 2026-11-28 approval of the 7-composition matched-onset strict-3-myth design and 2026-11-29 approval of the 6-run Sonnet+GPT R2-start sensitivity check.
@@ -20,6 +20,8 @@
 ## Chronology and supersession
 
 The November 23 review discussion identified several possible controls. On November 27, Ivar narrowed the new-condition scope to the two writing and reading controls. The November 23 statistics audit still governs the interpretation of the existing estimates. The paper was withdrawn from AAMAS on November 24 (emails), so the scope now applies to the arXiv version, which the November 27 meeting notes target for before Christmas. The same notes record the agreement to delete Section 4.4 and to restrict the self-inspiration-sentence ablation to dyads ([D007](007-prompt-regimes.md)).
+
+**2026-12-11 — read-only redesign proposed by Ed, accepted by Ivar.** In the team meeting ([Gemini notes and transcript](https://docs.google.com/document/d/1GHTAxWgRW_SFmJzPksfhGpr8_uLaj1T0aAZbaNo0XNY/edit), 00:18–00:28, computer-generated transcript), Edward called the yoked read-only condition "a transfer condition … a bit unfair", because the borrowed myths were conditioned on another run's play. He proposed instead that each agent write one round-zero myth that is reinserted unchanged in every later round, in both task orders ("does the writing of new myths subsequently have any kind of beneficial effect"). He expected lower cooperation than the normal condition, and suggested AWS Bedrock for the retired Sonnet 4.5. Ivar agreed in the meeting and on 2026-12-11 asked to run it. Implementation status: Sonnet 4.5 route verified ([D004](004-model-request-profiles.md)); the frozen-myth condition is not yet built or costed.
 
 ## Unresolved / next evidence
 

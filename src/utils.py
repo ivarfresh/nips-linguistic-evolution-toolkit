@@ -339,12 +339,31 @@ def check_response_model(usage, request_plan):
         return usage
     expected = request_plan.provider_model
     got = usage.get("response_model")
+    upstream = request_plan.as_dict().get("policy", {}).get("upstream")
+    if upstream is not None:
+        # A pinned OpenRouter host must be the one that answered, and must name the
+        # requested model. OpenRouter reports the host by display name ("Amazon Bedrock").
+        host = usage.get("response_provider")
+        if _provider_slug(host) != upstream:
+            usage["outcome"] = "provider_mismatch"
+            raise LLMRequestError(f"Pinned OpenRouter host {upstream!r} but {host!r} answered", usage)
+        if got != expected:
+            usage["outcome"] = "model_mismatch"
+            raise LLMRequestError(f"Requested {expected!r} but the provider answered with {got!r}", usage)
+        return usage
     if request_plan.provider == "openrouter" or not got:
         return usage
     if model_matches(expected, got):
         return usage
     usage["outcome"] = "model_mismatch"
     raise LLMRequestError(f"Requested {expected!r} but the provider answered with {got!r}", usage)
+
+
+def _provider_slug(name):
+    """'Amazon Bedrock' -> 'amazon-bedrock' (OpenRouter's display name to its routing slug)."""
+    if not isinstance(name, str):
+        return None
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
 def _unwrap_client(client):
@@ -546,7 +565,12 @@ def _call_openai_compatible(
                         "output_tokens": getattr(response.usage, "completion_tokens", None),
                         "reasoning_tokens": _reasoning_token_count(response.usage),
                     }
-                    raise LLMRequestError("Empty response from LLM", _request_usage(usage, request_plan, finish))
+                    usage = _request_usage(usage, request_plan, finish)
+                    usage["response_model"] = getattr(response, "model", None)
+                    usage["response_id"] = getattr(response, "id", None)
+                    if provider == "openrouter":
+                        usage["response_provider"] = (getattr(response, "model_extra", None) or {}).get("provider")
+                    raise LLMRequestError("Empty response from LLM", usage)
                 raise ValueError("Empty response from LLM")
 
             reasoning = None
@@ -599,6 +623,8 @@ def _call_openai_compatible(
             if request_plan is not None:
                 usage["response_model"] = getattr(response, "model", None)
                 usage["response_id"] = getattr(response, "id", None)
+                if provider == "openrouter":
+                    usage["response_provider"] = (getattr(response, "model_extra", None) or {}).get("provider")
                 check_response_model(usage, request_plan)
             return {
                 "content": response.choices[0].message.content,

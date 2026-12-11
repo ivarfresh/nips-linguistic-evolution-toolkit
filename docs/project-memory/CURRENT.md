@@ -14,6 +14,16 @@ and [data audit](../research/mixed_future_data_audit.md).
 
 ## Current operational state
 
+- **Frozen-myth read-only ablation + Sonnet 4.5 route (2026-12-11, D015/D004):** Edward asked
+  (meeting 2026-12-11) to replace the yoked read-only condition: each agent writes one round-zero
+  myth that is reinserted unchanged every later round. Ivar wants to run it on Sonnet 4.5,
+  GPT-5 Nano and Gemini 3.7 Flash (Vertex). Sonnet 4.5 (retired on Anthropic's API 2026-11-30)
+  now runs via OpenRouter pinned to Amazon Bedrock with the unchanged profile. A replay of 100
+  recorded calls ×2 matched (200/200 Bedrock, $3.00; see
+  [report](../research/sonnet45_bedrock_route_20261211/README.md)). Bedrock end of life is
+  2027-04-08, with pricier extended access from 2027-01-08. OpenRouter balance was ~$5 after the
+  replay; each in-flight call reserves ~$0.96, so a top-up is needed before the ablation.
+  Condition not yet built or costed.
 - **Write-without-reading & Read-without-writing decomposition completed (2026-11-28/29, Ivar-authorized, D015):**
   154/154 audited finals (`148/148` main suite `$58.31` + `6/6` Option-1 R2-start sensitivity check `$1.11`; total `$59.42`: Anthropic `$40.41`, OpenAI `$17.10`, Vertex `$1.91`), merged to `main` in PR #56 (`84e8dd436`; Gemini 3.7 Flash via Vertex AI
   passing `model_matches` on every call; all 70 Sonnet 4.5 runs completed before 2026-11-30
