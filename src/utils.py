@@ -1,3 +1,4 @@
+import email.utils
 import os
 import random
 import re
@@ -699,6 +700,8 @@ def _raise_if_incomplete(usage):
 
 # Total time one pinned OpenRouter call may spend waiting out capacity errors.
 OPENROUTER_TRANSIENT_WAIT_BUDGET_S = 1200
+# Retry-After 0 (or a fraction of a second) never uses up the budget, so cap those retries.
+OPENROUTER_MAX_SHORT_WAIT_RETRIES = 10
 
 
 class _OpenRouterTransport:
@@ -706,50 +709,64 @@ class _OpenRouterTransport:
 
     Transient: 402 in_flight_budget_exhausted (OpenRouter's hold on credit for requests
     still in flight), 429, 5xx, connection errors and timeouts, and an HTTP 200 body
-    that carries a 429/5xx error instead of an answer. Waits follow Retry-After, else
-    min(60, 5 * 2**k) + jitter, until OPENROUTER_TRANSIENT_WAIT_BUDGET_S is spent.
+    that carries a 429/5xx error instead of an answer. Waits follow Retry-After exactly,
+    else min(60, 5 * 2**k) + jitter, until OPENROUTER_TRANSIENT_WAIT_BUDGET_S is spent.
+    This transport owns every retry: the SDK's own retries are switched off.
     """
 
     def __init__(self, request_plan):
         self.request_plan = request_plan
         self.waited = 0.0
         self.retries = 0
+        self.short_waits = 0
         self.errors = []
 
     def create(self, client, request_params):
+        # The SDK would otherwise retry twice on its own, outside this budget and record.
+        client = client.with_options(max_retries=0)
         while True:
             try:
-                response = client.chat.completions.create(**request_params)
+                raw = client.chat.completions.with_raw_response.create(**request_params)
+                response = raw.parse()
             except Exception as error:
-                label = _transient_openrouter_error(error)
-                if label is None:
-                    raise
-                headers = getattr(getattr(error, "response", None), "headers", None) or {}
                 usage = _request_usage({}, self.request_plan, None)
                 usage.update(outcome="error", error_type=type(error).__name__, status_code=getattr(error, "status_code", None))
-                self._wait_or_raise(label, _retry_after_seconds(headers.get("retry-after")), _public_error(error, self.request_plan), usage)
+                message = _public_error(error, self.request_plan)
+                label = _transient_openrouter_error(error)
+                if label is None:
+                    if not self.errors:
+                        raise
+                    raise LLMRequestError(message, self.record(usage)) from None
+                headers = getattr(getattr(error, "response", None), "headers", None) or {}
+                self._wait_or_raise(label, _retry_after_seconds(headers.get("retry-after")), message, usage)
                 continue
-            code = _body_error_code(response)
-            if code is None:
+            error = _body_error(response)
+            if error is None:
                 return response
-            usage = _openai_usage("openrouter", response, self.request_plan)
+            usage = self.record(_openai_usage("openrouter", response, self.request_plan))
+            if usage.get("response_provider") is not None or usage.get("response_model") is not None:
+                _check_body_error_identity(usage, self.request_plan)
+            code = _int_or_zero(error.get("code"))
             usage.update(outcome="error", status_code=code)
             message = f"OpenRouter returned error {code} in an HTTP 200 body"
-            if not (code == 429 or code >= 500):
-                raise LLMRequestError(message, self.record(usage))
-            self._wait_or_raise(str(code), None, message, usage)
+            if is_exhausted_quota(error.get("message")) or not (code == 429 or code >= 500):
+                raise LLMRequestError(message, usage)
+            self._wait_or_raise(str(code), _retry_after_seconds(raw.headers.get("retry-after")), message, usage)
 
     def _wait_or_raise(self, label, retry_after, message, usage):
         self.errors.append(label)
         if retry_after is None:
             retry_after = min(60, 5 * 2 ** self.retries) + random.uniform(0, 1)
-        if self.waited + retry_after > OPENROUTER_TRANSIENT_WAIT_BUDGET_S:
+        short = retry_after < 1
+        if (self.waited + retry_after > OPENROUTER_TRANSIENT_WAIT_BUDGET_S
+                or (short and self.short_waits >= OPENROUTER_MAX_SHORT_WAIT_RETRIES)):
             raise LLMRequestError(message, self.record(usage))
         print(f"⚠️  OpenRouter transient error ({label}). Waiting {retry_after:.2f}s "
               f"(retry {self.retries + 1}, {self.waited:.0f}s of {OPENROUTER_TRANSIENT_WAIT_BUDGET_S}s used)...")
         time.sleep(retry_after)
         self.waited += retry_after
         self.retries += 1
+        self.short_waits += short
 
     def record(self, usage):
         """Add transient-retry provenance to ``usage``; untouched when none happened."""
@@ -757,6 +774,23 @@ class _OpenRouterTransport:
             usage["transport_retries"] = self.retries
             usage["transport_errors"] = list(self.errors)
         return usage
+
+
+def _check_body_error_identity(usage, request_plan):
+    """An error body that names a host or model other than the pinned one fails at once.
+
+    Like ``check_response_model``, but checks only the fields the body carries.
+    """
+    upstream = request_plan.as_dict().get("policy", {}).get("upstream")
+    if upstream is None:
+        return
+    host, got = usage.get("response_provider"), usage.get("response_model")
+    if host is not None and _provider_slug(host) != upstream:
+        usage["outcome"] = "provider_mismatch"
+        raise LLMRequestError(f"Pinned OpenRouter host {upstream!r} but {host!r} answered", usage)
+    if got is not None and got != request_plan.provider_model:
+        usage["outcome"] = "model_mismatch"
+        raise LLMRequestError(f"Requested {request_plan.provider_model!r} but the provider answered with {got!r}", usage)
 
 
 def _transient_openrouter_error(error):
@@ -778,24 +812,37 @@ def _transient_openrouter_error(error):
     return None
 
 
-def _body_error_code(response):
-    """The status code of an error OpenRouter put in an HTTP 200 body, if any."""
+def _body_error(response):
+    """The error object OpenRouter put in an HTTP 200 body (top level or first choice), if any."""
     choice = response.choices[0] if response.choices else None
     for holder in (response, choice):
         error = (getattr(holder, "model_extra", None) or {}).get("error")
         if isinstance(error, dict):
-            try:
-                return int(error.get("code"))
-            except (TypeError, ValueError):
-                return 0
+            return error
     return None
 
 
+def _int_or_zero(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _retry_after_seconds(value):
+    """Retry-After as seconds to wait: a number of seconds or an HTTP date."""
+    if value is None:
+        return None
     try:
         seconds = float(value)
     except (TypeError, ValueError):
-        return None
+        try:
+            when = email.utils.parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        if when.tzinfo is None:
+            return None
+        return max(0.0, when.timestamp() - time.time())
     return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 

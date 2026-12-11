@@ -8,12 +8,15 @@ docs/research/sonnet45_bedrock_route_20261211/responses.jsonl (402 in-flight hol
 data/analysis/gpt5nano_route_replay_20261211/responses.jsonl (502 high demand, Azure).
 """
 
+from email.utils import formatdate
+
 import httpx
 import pytest
 from openai import OpenAI
 
+import src.utils
 from src.llm_settings import resolve_request_plan
-from src.utils import DIRECT_MODEL_ALIASES, LLMClient, LLMRequestError, call_llm
+from src.utils import DIRECT_MODEL_ALIASES, LLMClient, LLMRequestError, call_llm, create_llm_client
 
 BUDGET_S = 1200
 JITTER = 0.5
@@ -348,3 +351,151 @@ def test_pin_mismatch_after_a_transient_retry_still_fails(waits):
     assert failure.value.usage["outcome"] == "provider_mismatch"
     assert len(requests) == 2
     assert len(waits) == 1
+
+
+# --- review fixes (2026-12-11) ---------------------------------------------------------------------------------------
+
+def _scripted_transport(script):
+    requests = []
+
+    def transport(request):
+        requests.append(request)
+        item = script[min(len(requests), len(script)) - 1]
+        if isinstance(item, Exception):
+            raise item
+        code, body, headers = item
+        return httpx.Response(code, json=body, headers=headers)
+
+    return httpx.MockTransport(transport), requests
+
+
+def factory_client(monkeypatch, script, plan=None, model=SONNET45, provider=None):
+    """A client from the production factory, whose OpenAI SDK keeps its default retries."""
+    mock, requests = _scripted_transport(script)
+    real_openai = OpenAI
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(src.utils, "OpenAI", lambda **kwargs: real_openai(**kwargs, http_client=httpx.Client(transport=mock)))
+    return create_llm_client(model, provider=provider, request_plan=plan), requests
+
+
+def test_production_client_sdk_does_not_retry_pinned_openrouter_calls(waits, monkeypatch):
+    client, requests = factory_client(monkeypatch, [high_demand_502(), high_demand_502(), ok()], bedrock_plan())
+    assert client.client.max_retries == 2  # SDK default on the factory's client
+    usage = call_llm(client, SONNET45, 0.8, [])["usage"]
+    assert len(requests) == 3
+    assert waits == pytest.approx([backoff(0), backoff(1)])
+    assert usage["transport_retries"] == 2 and usage["transport_errors"] == ["502", "502"]
+    assert client.client.max_retries == 2  # the factory's client itself is unchanged
+
+
+def test_production_client_terminal_error_is_one_request(waits, monkeypatch):
+    client, requests = factory_client(monkeypatch, [status(400, "Bad request"), ok()], bedrock_plan())
+    with pytest.raises(LLMRequestError):
+        call_llm(client, SONNET45, 0.8, [])
+    assert len(requests) == 1
+    assert waits == []
+
+
+def test_unpinned_openrouter_client_keeps_sdk_retries(monkeypatch):
+    client, _ = factory_client(monkeypatch, [ok(NANO, None)], model=NANO, provider="openrouter")
+    assert client.request_plan is None
+    assert client.client.max_retries == 2
+
+
+def test_retry_after_zero_is_finite_and_exact(waits):
+    code, body, _ = high_demand_502()
+    client, requests = scripted_client(azure_plan(), [(code, body, {"retry-after": "0"})])
+    with pytest.raises(LLMRequestError) as failure:
+        call_llm(client, NANO, 0.8, [])
+    assert waits == [0] * src.utils.OPENROUTER_MAX_SHORT_WAIT_RETRIES
+    assert len(requests) == src.utils.OPENROUTER_MAX_SHORT_WAIT_RETRIES + 1
+    assert failure.value.usage["transport_retries"] == src.utils.OPENROUTER_MAX_SHORT_WAIT_RETRIES
+
+
+def test_retry_after_zero_once_still_waits_exactly_zero(waits):
+    code, body, _ = high_demand_502()
+    client, requests = scripted_client(azure_plan(), [(code, body, {"retry-after": "0"}), ok(NANO, "Azure")])
+    call_llm(client, NANO, 0.8, [])
+    assert waits == [0]
+    assert len(requests) == 2
+
+
+def _choice_error_body(model=NANO, host="Azure", code=503, message="Upstream overloaded"):
+    body = {
+        "id": "gen-err", "object": "chat.completion", "created": 0, "model": model,
+        "choices": [{"index": 0, "finish_reason": "error", "message": {"role": "assistant", "content": ""},
+                     "error": {"message": message, "code": code}}],
+    }
+    if host is not None:
+        body["provider"] = host
+    return body
+
+
+@pytest.mark.parametrize("body,outcome", [
+    (_choice_error_body(host="Google Vertex"), "provider_mismatch"),
+    (_choice_error_body(model="openai/gpt-5-mini"), "model_mismatch"),
+    (_choice_error_body(model=None, host="OpenAI"), "provider_mismatch"),
+], ids=["host", "model", "host-only"])
+def test_http_200_error_from_wrong_host_or_model_fails_at_once(waits, body, outcome):
+    client, requests = scripted_client(azure_plan(), [(200, body, {}), ok(NANO, "Azure")])
+    with pytest.raises(LLMRequestError) as failure:
+        call_llm(client, NANO, 0.8, [])
+    assert failure.value.usage["outcome"] == outcome
+    assert len(requests) == 1
+    assert waits == []
+
+
+def test_pin_mismatch_in_http_200_error_after_retry_keeps_provenance(waits):
+    client, requests = scripted_client(azure_plan(), [high_demand_502(), (200, _choice_error_body(host="Google Vertex"), {})])
+    with pytest.raises(LLMRequestError) as failure:
+        call_llm(client, NANO, 0.8, [])
+    assert failure.value.usage["outcome"] == "provider_mismatch"
+    assert failure.value.usage["transport_errors"] == ["502"]
+    assert len(requests) == 2
+
+
+def test_terminal_error_after_transient_retries_keeps_provenance(waits):
+    client, requests = scripted_client(azure_plan(), [high_demand_502(), status(400, "Invalid prompt field"), ok(NANO, "Azure")])
+    with pytest.raises(LLMRequestError) as failure:
+        call_llm(client, NANO, 0.8, [])
+    usage = failure.value.usage
+    assert len(requests) == 2
+    assert usage["transport_retries"] == 1
+    assert usage["transport_errors"] == ["502"]
+    assert usage["status_code"] == 400
+    assert usage["outcome"] == "error"
+    assert "Invalid prompt field" in str(failure.value)
+
+
+@pytest.mark.parametrize("body", [
+    {"error": {"message": "You exceeded your current quota: insufficient_quota", "code": 429}},
+    _choice_error_body(code=429, message="insufficient_quota"),
+], ids=["top-level", "choice"])
+def test_http_200_billing_exhaustion_fails_at_once(waits, body):
+    client, requests = scripted_client(azure_plan(), [(200, body, {}), ok(NANO, "Azure")])
+    with pytest.raises(LLMRequestError) as failure:
+        call_llm(client, NANO, 0.8, [])
+    assert failure.value.usage["status_code"] == 429
+    assert len(requests) == 1
+    assert waits == []
+
+
+def test_http_200_error_honors_retry_after_header(waits):
+    body = {"error": {"message": "Provider returned error", "code": 502}}
+    client, requests = scripted_client(azure_plan(), [(200, body, {"retry-after": "120"}), ok(NANO, "Azure")])
+    call_llm(client, NANO, 0.8, [])
+    assert waits == [120]
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize("http_200", [False, True], ids=["http-502", "http-200-body"])
+def test_retry_after_http_date_is_honored(waits, monkeypatch, http_200):
+    now = 1_800_000_000
+    monkeypatch.setattr("src.utils.time.time", lambda: now)
+    header = {"retry-after": formatdate(now + 300, usegmt=True)}
+    code, body, _ = high_demand_502()
+    first = (200, body, header) if http_200 else (code, body, header)
+    client, requests = scripted_client(azure_plan(), [first, ok(NANO, "Azure")])
+    call_llm(client, NANO, 0.8, [])
+    assert waits == pytest.approx([300])
+    assert len(requests) == 2
