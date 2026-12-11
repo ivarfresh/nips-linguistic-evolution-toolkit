@@ -334,3 +334,57 @@ def test_google_prompt_block_is_preserved_in_agent_audit(block_reason, outcome):
     assert usage["input_tokens"] == 3
     assert usage["output_tokens"] is None
     assert usage["reasoning_tokens"] is None
+
+
+# --- OpenRouter host pin (Claude Sonnet 4.5 served only by Amazon Bedrock after 2026-11-30) ---
+
+SONNET45 = "anthropic/claude-sonnet-4.5"
+
+
+def bedrock_plan():
+    block = settings(provider="openrouter", reasoning={"reasoning": {"max_tokens": 8192}}, cap=64000)
+    block["upstream"] = "amazon-bedrock"
+    return resolve_request_plan(SONNET45, block, DIRECT_MODEL_ALIASES)
+
+
+def openrouter_response(host="Amazon Bedrock", model=SONNET45):
+    return {**openai_response(model=model), "provider": host}
+
+
+def test_upstream_pin_sends_only_that_host_without_fallback():
+    plan = bedrock_plan()
+    captured = []
+    result = call_llm(mocked_openai(plan, captured, openrouter_response()), SONNET45, 0.8, [])
+    assert captured[0] == {
+        "model": SONNET45, "messages": [], "max_tokens": 64000, "reasoning": {"max_tokens": 8192},
+        "provider": {"require_parameters": True, "only": ["amazon-bedrock"], "allow_fallbacks": False},
+    }
+    assert "temperature" not in captured[0]
+    assert result["usage"]["response_provider"] == "Amazon Bedrock"
+    assert result["usage"]["outcome"] == "complete"
+
+
+@pytest.mark.parametrize("response,outcome", [
+    (openrouter_response(host="Google Vertex"), "provider_mismatch"),
+    (openrouter_response(host=None), "provider_mismatch"),
+    (openrouter_response(model="anthropic/claude-sonnet-5.5"), "model_mismatch"),
+])
+def test_upstream_pin_fails_calls_from_another_host_or_model(response, outcome):
+    from src.utils import LLMRequestError
+    with pytest.raises(LLMRequestError) as failure:
+        call_llm(mocked_openai(bedrock_plan(), [], response), SONNET45, 0.8, [])
+    assert failure.value.usage["outcome"] == outcome
+
+
+@pytest.mark.parametrize("provider,upstream", [("anthropic", "amazon-bedrock"), ("openrouter", "Amazon Bedrock"), ("openrouter", "")])
+def test_upstream_rejected_outside_openrouter_or_when_not_a_slug(provider, upstream):
+    block = settings(provider=provider, reasoning={"reasoning": {"max_tokens": 8192}}, cap=64000)
+    block["upstream"] = upstream
+    with pytest.raises(LLMSettingsError, match="upstream"):
+        resolve_request_plan(SONNET45, block, DIRECT_MODEL_ALIASES)
+
+
+def test_plans_without_upstream_are_unchanged():
+    plan = plan_for(provider="openrouter", reasoning={"reasoning": {"enabled": False}})
+    assert "upstream" not in plan.as_dict()["policy"]
+    assert plan.parameters["provider"] == {"require_parameters": True}
