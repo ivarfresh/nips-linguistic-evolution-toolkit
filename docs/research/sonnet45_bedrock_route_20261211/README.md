@@ -24,10 +24,14 @@ the gap between two Bedrock answers to the same prompt.
 - Settings match every recorded Sonnet 4.5 call in `data/json/noise_experiments` (16 sets):
   thinking on with an 8,192-token budget (`reasoning.max_tokens: 8192`), output cap 64,000,
   temperature omitted (provider default).
+- **Correction (same day, Codex review).** One setting did not match in this replay: `top_p`.
+  OpenRouter sent 1; the old runs used Anthropic's default, 0.99 since
+  [2025-05-22](https://platform.claude.com/docs/en/release-notes/overview). The results below are
+  for `top_p=1`. The profile now sends 0.99 explicitly; it has not been replayed at that value.
 
 ## Method
 
-`scripts/sonnet45_route_replay.py`. It samples 100 recorded calls (seed 20261211) from the
+`scripts/retired_model_route_replay.py`. It samples 100 recorded calls (seed 20261211) from the
 four main Sonnet 4.5 sets (September reasoning rerun, Table 1 n=10, mixed dyads, mixed
 populations): 40 round-1 founding myths (myth→game), 30 later myths (round ≥ 3) and 30 game
 decisions, one call per agent and run. Each call is resent twice with its exact recorded

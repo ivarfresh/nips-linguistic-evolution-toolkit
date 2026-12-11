@@ -65,6 +65,8 @@ def build_condition(game, myth_writer, runtime_metadata, simulation, replicate_i
     partner_visibility = getattr(myth_writer, "partner_myth_visibility", "partner")
     if partner_visibility != "partner":
         protocol["myth"]["partner_myth_visibility"] = partner_visibility
+    if getattr(myth_writer, "myth_freeze_after_first", False):
+        protocol["myth"]["freeze_after_first"] = True
     pool = getattr(game, "_shuffled_myth_pool", None)
     protocol["game"]["shuffled_myth_pool_sha256"] = digest(pool) if pool is not None else None
     yoked_sha = getattr(game, "_yoked_myth_schedule_sha256", None)

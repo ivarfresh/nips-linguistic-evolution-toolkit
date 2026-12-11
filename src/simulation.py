@@ -480,6 +480,10 @@ def run_simulation(
     if getattr(myth_writer, "board", None) and chat_memory_mode == "myth_only":
         # myth_only always uses the round-1 prompt, so the board would never be shown.
         raise ValueError("myth_board is not supported with chat_memory_mode='myth_only'")
+    freeze_myths = bool(getattr(myth_writer, "myth_freeze_after_first", False))
+    if freeze_myths and chat_memory_mode == "myth_only":
+        # myth_only never uses the later-round prompt the frozen exchange is built from.
+        raise ValueError("myth_freeze_after_first is not supported with chat_memory_mode='myth_only'")
     plant = getattr(myth_writer, "plant", None)
     if plant and plant["agent"] not in {f"Agent_{i+1}" for i in range(num_agents)}:
         raise ValueError(f"myth_plant agent {plant['agent']!r} is not one of the run's {num_agents} agents")
@@ -622,6 +626,8 @@ def run_simulation(
                 switch_to_game_system_before_game
             ),
             **runtime_metadata,
+            # Recorded only when set, so metadata of every other run is unchanged.
+            **({"myth_freeze_after_first": True} if freeze_myths else {}),
             **(run_metadata_extra or {}),
             **{
                 key: value
@@ -1063,9 +1069,38 @@ def run_simulation(
                         # later-rounds template carries last_myth explicitly.
                         myth_remember = chat_memory_mode not in ("myth_only", "stateless")
                         planted = getattr(myth_writer, "planted_myth", lambda *_: None)
+                        # Frozen-myth ablation: after its first myth an agent makes no
+                        # myth call; memory gets the same user/assistant exchange as a
+                        # normal run, with the agent's first myth as the answer.
+                        frozen = {}
+                        if freeze_myths and not (turn == 1 or force_round1):
+                            for agent_id in active_agent_order:
+                                found = myth_writer.frozen_myth(agent_id, turn, sim_data)
+                                if found is None:
+                                    raise ValueError(
+                                        f"FROZEN MYTH ERROR: no first myth for {agent_id} before round {turn}."
+                                    )
+                                frozen[agent_id] = found
+                                # The prompt builder wrote a normal exposure record; mark it
+                                # so analyses do not read a re-inserted myth as a fresh read.
+                                exposure = round_entry.get("myth_exposures", {}).get(agent_id)
+                                if exposure is not None:
+                                    exposure["frozen_no_call"] = True
+                                    exposure["frozen_from_round"] = found[1]
                         futures = {
                             agent_id: (
                                 executor.submit(
+                                    sim_data.agents[agent_id].scripted_response,
+                                    prompts[agent_id],
+                                    {"content": frozen[agent_id][0], "response_source": "frozen_no_call"},
+                                    transcript_metadata={
+                                        **myth_metadata[agent_id],
+                                        "frozen_from_round": frozen[agent_id][1],
+                                    },
+                                    remember=myth_remember,
+                                )
+                                if agent_id in frozen
+                                else executor.submit(
                                     sim_data.agents[agent_id].scripted_response,
                                     prompts[agent_id],
                                     {"content": planted(agent_id, turn), "response_source": "planted"},
@@ -1134,6 +1169,8 @@ def run_simulation(
                                     "llm",
                                 ),
                             }
+                            if agent_id in frozen:
+                                round_entry["myth_responses"][agent_id]["frozen_from_round"] = frozen[agent_id][1]
 
                             current_role = _role_label(roles_by_agent.get(agent_id))
                             print(f"\n{agent_id} ({current_role}) myth prompt:\n{prompts[agent_id]}")

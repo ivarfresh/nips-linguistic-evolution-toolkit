@@ -11,9 +11,9 @@ host lock and model check are exercised too. Each prompt is replayed twice: the 
 the two Bedrock answers is the sampling-noise floor for the recorded-vs-Bedrock gap.
 
 Usage:
-  python scripts/sonnet45_route_replay.py --plan              # sample prompts, preflight, no calls
-  python scripts/sonnet45_route_replay.py --run --workers 8   # make the calls (resumable)
-  python scripts/sonnet45_route_replay.py --summarize         # numbers + myth classifier check
+  python scripts/retired_model_route_replay.py --plan              # sample prompts, preflight, no calls
+  python scripts/retired_model_route_replay.py --run --workers 8   # make the calls (resumable)
+  python scripts/retired_model_route_replay.py --summarize         # numbers + myth classifier check
 """
 import argparse
 import glob
@@ -36,20 +36,46 @@ load_dotenv(DROOT / ".env", override=True)
 from src.llm_settings import resolve_request_plan  # noqa: E402
 from src.utils import DIRECT_MODEL_ALIASES, call_llm, create_llm_client  # noqa: E402
 
-MODEL = "anthropic/claude-sonnet-4.5"
-SETTINGS = {
-    "provider": "openrouter",
-    "upstream": "amazon-bedrock",
-    "reasoning": {"reasoning": {"max_tokens": 8192}},
-    "temperature": "default",
-    "max_output_tokens": 64000,
+PROFILES = {
+    # Every recorded Sonnet 4.5 call in data/json/noise_experiments used these parameters.
+    "sonnet45": {
+        "model": "anthropic/claude-sonnet-4.5",
+        "settings": {"provider": "openrouter", "upstream": "amazon-bedrock",
+                     "reasoning": {"reasoning": {"max_tokens": 8192}}, "temperature": "default",
+                     # Anthropic's API default; OpenRouter sends 1 if omitted. The 2026-12-11
+                     # replay ran before this was set, so it used top_p=1.
+                     "top_p": 0.99, "max_output_tokens": 64000},
+        "recorded": ("anthropic", {"max_tokens": 64000, "thinking": {"budget_tokens": 8192, "type": "enabled"}}),
+        "price": (3.0, 15.0),  # $/M; output includes thinking
+        "out": "sonnet45_route_replay_20261211",
+    },
+    # GPT-5 Nano: retired on the OpenAI API 2026-12-11; OpenRouter's only host is Azure.
+    "gpt5nano": {
+        "model": "openai/gpt-5-nano",
+        "settings": {"provider": "openrouter", "upstream": "azure",
+                     "reasoning": {"reasoning": {"effort": "high"}}, "temperature": "default",
+                     "max_output_tokens": 128000},
+        "recorded": ("openai", {"max_completion_tokens": 128000, "reasoning_effort": "high"}),
+        "price": (0.05, 0.40),
+        "out": "gpt5nano_route_replay_20261211",
+    },
 }
-# Every recorded Sonnet 4.5 call in data/json/noise_experiments used exactly this.
-RECORDED_PARAMETERS = {"max_tokens": 64000, "thinking": {"budget_tokens": 8192, "type": "enabled"}}
+MODEL = SETTINGS = RECORDED_PROVIDER = RECORDED_PARAMETERS = None
+PRICE_IN = PRICE_OUT = None
+
+
+def use(profile):
+    global MODEL, SETTINGS, RECORDED_PROVIDER, RECORDED_PARAMETERS, PRICE_IN, PRICE_OUT
+    p = PROFILES[profile]
+    MODEL, SETTINGS = p["model"], p["settings"]
+    RECORDED_PROVIDER, RECORDED_PARAMETERS = p["recorded"]
+    PRICE_IN, PRICE_OUT = p["price"]
+    return p
+
+
 DATA = DROOT / "data/json/noise_experiments"
 SETS = ["negative_only_crossmodel_reasoning_rerun_20260909", "table1_n10_extension_20261001",
         "mixed_model_populations_20260918", "mixed_model_dyads_20260917"]
-PRICE_IN, PRICE_OUT = 3.0, 15.0  # $/M; Anthropic output tokens include thinking
 SEED = 20261211
 REPEATS = 2
 _lock = threading.Lock()
@@ -78,7 +104,7 @@ def sample(n_founding, n_later, n_game):
                     rs = u.get("request_settings") or {}
                     if rs.get("model") != MODEL or u.get("outcome") != "complete":
                         continue
-                    if rs.get("provider") != "anthropic" or rs.get("parameters") != RECORDED_PARAMETERS:
+                    if rs.get("provider") != RECORDED_PROVIDER or rs.get("parameters") != RECORDED_PARAMETERS:
                         continue
                     md = h.get("metadata") or {}
                     rec = {"file": str(Path(f).relative_to(DROOT)), "agent": aid, "index": k, "set": s,
@@ -185,10 +211,10 @@ def summarize(out, prompts):
         if a0 is not None and b0 is not None:
             new_vs_new.append(abs(a0 - b0)); same_new += a0 == b0
     S["game"] = {
-        "recorded_decision (sends and returns pooled)": mean_sd(rec_vals), "bedrock_decision (sends and returns pooled)": mean_sd(new_vals),
-        "abs_gap_recorded_vs_bedrock": mean_sd(rec_vs_new), "abs_gap_bedrock_vs_bedrock": mean_sd(new_vs_new),
-        "identical_recorded_vs_bedrock": f"{same_rec}/{len(rec_vs_new)}",
-        "identical_bedrock_vs_bedrock": f"{same_new}/{len(new_vs_new)}",
+        "recorded_decision (sends and returns pooled)": mean_sd(rec_vals), "new_route_decision (sends and returns pooled)": mean_sd(new_vals),
+        "abs_gap_recorded_vs_new": mean_sd(rec_vs_new), "abs_gap_new_vs_new": mean_sd(new_vs_new),
+        "identical_recorded_vs_new": f"{same_rec}/{len(rec_vs_new)}",
+        "identical_new_vs_new": f"{same_new}/{len(new_vs_new)}",
     }
     myths = [p for p in prompts if p["kind"] != "game"]
     rec_t, new_t, new2_t, groups = [], [], [], []
@@ -197,13 +223,13 @@ def summarize(out, prompts):
         a, b = (rows.get(p["id"], {}).get(i, {}) for i in range(REPEATS))
         if orig["text"] and a.get("text") and b.get("text"):
             rec_t.append(orig["text"]); new_t.append(a["text"]); new2_t.append(b["text"]); groups.append(p["id"])
-    S["myth_words"] = {"recorded": mean_sd([words(t) for t in rec_t]), "bedrock": mean_sd([words(t) for t in new_t]),
-                       "bedrock_second": mean_sd([words(t) for t in new2_t])}
+    S["myth_words"] = {"recorded": mean_sd([words(t) for t in rec_t]), "new_route": mean_sd([words(t) for t in new_t]),
+                       "new_route_second": mean_sd([words(t) for t in new2_t])}
     try:
         from scripts.gemini_route_report import classifier
         S["myth_classifier_accuracy"] = {
-            "recorded_vs_bedrock (embedding acc, word acc, paired cosine)": classifier(rec_t, new_t, groups),
-            "bedrock_vs_bedrock (embedding acc, word acc, paired cosine)": classifier(new_t, new2_t, groups),
+            "recorded_vs_new (embedding acc, word acc, paired cosine)": classifier(rec_t, new_t, groups),
+            "new_vs_new (embedding acc, word acc, paired cosine)": classifier(new_t, new2_t, groups),
             "note": "5-fold, grouped by prompt; 0.50 = cannot tell the two apart",
         }
     except Exception as e:
@@ -214,17 +240,20 @@ def summarize(out, prompts):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=str(DROOT / "data/analysis/sonnet45_route_replay_20261211"))
+    ap.add_argument("--profile", choices=sorted(PROFILES), default="sonnet45")
+    ap.add_argument("--out", default=None)
     ap.add_argument("--founding", type=int, default=40)
     ap.add_argument("--later", type=int, default=30)
     ap.add_argument("--game", type=int, default=30)
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--summarize", action="store_true")
+    ap.add_argument("--kinds", default="", help="comma-separated subset, in run order, e.g. game,later_myth")
     ap.add_argument("--limit", type=int, default=0, help="only the first N prompts (smoke)")
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
-    out = Path(a.out)
+    profile = use(a.profile)
+    out = Path(a.out or DROOT / "data/analysis" / profile["out"])
     out.mkdir(parents=True, exist_ok=True)
     plan_path = out / "prompts.json"
     if plan_path.exists():
@@ -234,12 +263,14 @@ def main():
         json.dump(prompts, open(plan_path, "w"), indent=1)
     if a.summarize:
         return summarize(out, prompts)
+    if a.kinds:
+        prompts = [p for k in a.kinds.split(",") for p in prompts if p["kind"] == k]
     if a.limit:
         prompts = prompts[: a.limit]
     est = sum(cost(load_call(p)[1]) for p in prompts) * REPEATS
     kinds = {k: sum(1 for p in prompts if p["kind"] == k) for k in ("founding_myth", "later_myth", "game")}
-    print(f"MODEL={MODEL} via openrouter->amazon-bedrock N={len(prompts)} prompts {kinds} x {REPEATS} "
-          f"WORKERS={a.workers} EST_COST=${est:.2f} (recorded tokens at $3/$15 per M)")
+    print(f"MODEL={MODEL} via openrouter->{SETTINGS['upstream']} N={len(prompts)} prompts {kinds} x {REPEATS} "
+          f"WORKERS={a.workers} EST_COST=${est:.2f} (recorded tokens at ${PRICE_IN}/${PRICE_OUT} per M)")
     if not a.run:
         return
     plan = resolve_request_plan(MODEL, SETTINGS, DIRECT_MODEL_ALIASES)

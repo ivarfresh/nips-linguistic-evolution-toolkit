@@ -375,6 +375,15 @@ class NoisyExperimentConfig:
                 )
                 if "myth" in order and partner_visibility is not None and partner_visibility != "partner":
                     combo["partner_myth_visibility"] = partner_visibility
+                # Frozen-myth ablation (2026-12-11); absent unless true, so legacy combos are unchanged.
+                freeze_after_first = exp_set.get(
+                    "myth_freeze_after_first",
+                    game_params.get("myth_freeze_after_first"),
+                )
+                if freeze_after_first not in (None, False, True):
+                    raise ValueError(f"myth_freeze_after_first must be true or false; got {freeze_after_first!r}")
+                if "myth" in order and freeze_after_first:
+                    combo["myth_freeze_after_first"] = True
                 # Read-without-writing yoked-myth control (2026-11-28); absent for legacy runs.
                 yoked_path = exp_set.get("yoked_myth_schedule_path")
                 if yoked_path is not None:
@@ -558,6 +567,7 @@ def build_noisy_protocol(combo, index):
         saboteur=combo.get("myth_saboteur"),
         plant=combo.get("myth_plant"),
         partner_myth_visibility=combo.get("partner_myth_visibility", "partner"),
+        myth_freeze_after_first=combo.get("myth_freeze_after_first", False),
     )
 
     return game, myth_writer
@@ -804,6 +814,8 @@ def run_single_experiment(combo: Dict[str, Any], experiment_name: str, index: in
         )
         if combo.get("partner_myth_visibility") is not None:
             sim_data.run_metadata["partner_myth_visibility"] = combo["partner_myth_visibility"]
+        if combo.get("myth_freeze_after_first"):
+            sim_data.run_metadata["myth_freeze_after_first"] = True
         if combo.get("yoked_myth_schedule_path") is not None:
             sim_data.run_metadata["yoked_myth_schedule_path"] = combo["yoked_myth_schedule_path"]
             sim_data.run_metadata["yoked_myth_schedule_key"] = combo["yoked_myth_schedule_key"]

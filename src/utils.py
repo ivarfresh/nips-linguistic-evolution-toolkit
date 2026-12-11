@@ -1,3 +1,4 @@
+import email.utils
 import os
 import random
 import re
@@ -511,6 +512,8 @@ def _call_openai_compatible(
     reasoning_effort,
     request_plan=None,
 ):
+    # Pinned OpenRouter calls wait out capacity errors inside the call (rule B below).
+    transport = _OpenRouterTransport(request_plan) if request_plan is not None and provider == "openrouter" else None
     for attempt in range(max_retries):
         try:
             request_params = {
@@ -555,21 +558,26 @@ def _call_openai_compatible(
                     "extra_body": request_plan.parameters,
                 }
 
-            response = client.chat.completions.create(**request_params)
+            if transport is not None:
+                response = transport.create(client, request_params)
+            else:
+                response = client.chat.completions.create(**request_params)
 
-            if not response.choices or not response.choices[0].message.content:
+            content = response.choices[0].message.content if response.choices else None
+            # Anthropic models answered "" or whitespace on the old direct path too, which
+            # stripped text and resent; Nano's old path accepted whitespace as is.
+            resend_empty = transport is not None and request_plan.provider_model.startswith("anthropic/")
+            if not content or (resend_empty and not content.strip()):
                 if request_plan is not None:
-                    finish = response.choices[0].finish_reason if response.choices else None
-                    usage = {
-                        "input_tokens": getattr(response.usage, "prompt_tokens", None),
-                        "output_tokens": getattr(response.usage, "completion_tokens", None),
-                        "reasoning_tokens": _reasoning_token_count(response.usage),
-                    }
-                    usage = _request_usage(usage, request_plan, finish)
-                    usage["response_model"] = getattr(response, "model", None)
-                    usage["response_id"] = getattr(response, "id", None)
-                    if provider == "openrouter":
-                        usage["response_provider"] = (getattr(response, "model_extra", None) or {}).get("provider")
+                    usage = _openai_usage(provider, response, request_plan)
+                    if transport is not None:
+                        transport.record(usage)
+                        check_response_model(usage, request_plan)
+                    if resend_empty and attempt < max_retries - 1:
+                        wait_time = (2 ** attempt) + random.uniform(0, 1)
+                        print(f"⚠️  Empty response. Waiting {wait_time:.2f}s before retry {attempt + 1}/{max_retries}...")
+                        time.sleep(wait_time)
+                        continue
                     raise LLMRequestError("Empty response from LLM", usage)
                 raise ValueError("Empty response from LLM")
 
@@ -609,25 +617,15 @@ def _call_openai_compatible(
                 if reasoning_tokens and reasoning_tokens > 0:
                     reasoning = f"[{reasoning_tokens} reasoning tokens used, but content encrypted by provider]"
 
-            usage = None
-            if hasattr(response, "usage"):
-                reasoning_tokens = _reasoning_token_count(response.usage)
-
-                usage = {
-                    "input_tokens": getattr(response.usage, "prompt_tokens", None),
-                    "output_tokens": getattr(response.usage, "completion_tokens", None),
-                    "reasoning_tokens": reasoning_tokens
-                }
-
-            usage = _request_usage(usage, request_plan, getattr(response.choices[0], "finish_reason", None))
+            usage = _openai_usage(provider, response, request_plan)
             if request_plan is not None:
-                usage["response_model"] = getattr(response, "model", None)
-                usage["response_id"] = getattr(response, "id", None)
-                if provider == "openrouter":
-                    usage["response_provider"] = (getattr(response, "model_extra", None) or {}).get("provider")
+                if transport is not None:
+                    transport.record(usage)
                 check_response_model(usage, request_plan)
+                _raise_if_incomplete(usage)
             return {
-                "content": response.choices[0].message.content,
+                # The old direct Anthropic path stripped text (_anthropic_text).
+                "content": content.strip() if resend_empty else content,
                 "reasoning": reasoning,
                 "usage": usage
             }
@@ -669,6 +667,183 @@ def _call_openai_compatible(
             raise
 
     raise Exception(f"Failed to get LLM response after {max_retries} attempts")
+
+
+def _openai_usage(provider, response, request_plan):
+    usage = None
+    if hasattr(response, "usage"):
+        usage = {
+            "input_tokens": getattr(response.usage, "prompt_tokens", None),
+            "output_tokens": getattr(response.usage, "completion_tokens", None),
+            "reasoning_tokens": _reasoning_token_count(response.usage),
+        }
+    choice = response.choices[0] if response.choices else None
+    usage = _request_usage(usage, request_plan, getattr(choice, "finish_reason", None))
+    if request_plan is not None:
+        if choice is not None and getattr(choice.message, "refusal", None):
+            usage["outcome"] = "blocked"
+        usage["response_model"] = getattr(response, "model", None)
+        usage["response_id"] = getattr(response, "id", None)
+        if provider == "openrouter":
+            usage["response_provider"] = (getattr(response, "model_extra", None) or {}).get("provider")
+    return usage
+
+
+INCOMPLETE_OUTCOMES = frozenset({"truncated", "blocked"})
+
+
+def _raise_if_incomplete(usage):
+    """A pinned call fails on a cut-off or blocked answer instead of passing part of one on."""
+    if usage["outcome"] in INCOMPLETE_OUTCOMES:
+        raise LLMRequestError(f"Incomplete response from LLM: {usage['outcome']}", usage)
+
+
+# Total time one pinned OpenRouter call may spend waiting out capacity errors.
+OPENROUTER_TRANSIENT_WAIT_BUDGET_S = 1200
+# Retry-After 0 (or a fraction of a second) never uses up the budget, so cap those retries.
+OPENROUTER_MAX_SHORT_WAIT_RETRIES = 10
+
+
+class _OpenRouterTransport:
+    """Resend a pinned OpenRouter request through transient capacity errors.
+
+    Transient: 402 in_flight_budget_exhausted (OpenRouter's hold on credit for requests
+    still in flight), 429, 5xx, connection errors and timeouts, and an HTTP 200 body
+    that carries a 429/5xx error instead of an answer. Waits follow Retry-After exactly,
+    else min(60, 5 * 2**k) + jitter, until OPENROUTER_TRANSIENT_WAIT_BUDGET_S is spent.
+    This transport owns every retry: the SDK's own retries are switched off.
+    """
+
+    def __init__(self, request_plan):
+        self.request_plan = request_plan
+        self.waited = 0.0
+        self.retries = 0
+        self.short_waits = 0
+        self.errors = []
+
+    def create(self, client, request_params):
+        # The SDK would otherwise retry twice on its own, outside this budget and record.
+        client = client.with_options(max_retries=0)
+        while True:
+            try:
+                raw = client.chat.completions.with_raw_response.create(**request_params)
+                response = raw.parse()
+            except Exception as error:
+                usage = _request_usage({}, self.request_plan, None)
+                usage.update(outcome="error", error_type=type(error).__name__, status_code=getattr(error, "status_code", None))
+                message = _public_error(error, self.request_plan)
+                label = _transient_openrouter_error(error)
+                if label is None:
+                    if not self.errors:
+                        raise
+                    raise LLMRequestError(message, self.record(usage)) from None
+                headers = getattr(getattr(error, "response", None), "headers", None) or {}
+                self._wait_or_raise(label, _retry_after_seconds(headers.get("retry-after")), message, usage)
+                continue
+            error = _body_error(response)
+            if error is None:
+                return response
+            usage = self.record(_openai_usage("openrouter", response, self.request_plan))
+            if usage.get("response_provider") is not None or usage.get("response_model") is not None:
+                _check_body_error_identity(usage, self.request_plan)
+            code = _int_or_zero(error.get("code"))
+            usage.update(outcome="error", status_code=code)
+            message = f"OpenRouter returned error {code} in an HTTP 200 body"
+            if is_exhausted_quota(error.get("message")) or not (code == 429 or code >= 500):
+                raise LLMRequestError(message, usage)
+            self._wait_or_raise(str(code), _retry_after_seconds(raw.headers.get("retry-after")), message, usage)
+
+    def _wait_or_raise(self, label, retry_after, message, usage):
+        self.errors.append(label)
+        if retry_after is None:
+            retry_after = min(60, 5 * 2 ** self.retries) + random.uniform(0, 1)
+        short = retry_after < 1
+        if (self.waited + retry_after > OPENROUTER_TRANSIENT_WAIT_BUDGET_S
+                or (short and self.short_waits >= OPENROUTER_MAX_SHORT_WAIT_RETRIES)):
+            raise LLMRequestError(message, self.record(usage))
+        print(f"⚠️  OpenRouter transient error ({label}). Waiting {retry_after:.2f}s "
+              f"(retry {self.retries + 1}, {self.waited:.0f}s of {OPENROUTER_TRANSIENT_WAIT_BUDGET_S}s used)...")
+        time.sleep(retry_after)
+        self.waited += retry_after
+        self.retries += 1
+        self.short_waits += short
+
+    def record(self, usage):
+        """Add transient-retry provenance to ``usage``; untouched when none happened."""
+        if self.errors:
+            usage["transport_retries"] = self.retries
+            usage["transport_errors"] = list(self.errors)
+        return usage
+
+
+def _check_body_error_identity(usage, request_plan):
+    """An error body that names a host or model other than the pinned one fails at once.
+
+    Like ``check_response_model``, but checks only the fields the body carries.
+    """
+    upstream = request_plan.as_dict().get("policy", {}).get("upstream")
+    if upstream is None:
+        return
+    host, got = usage.get("response_provider"), usage.get("response_model")
+    if host is not None and _provider_slug(host) != upstream:
+        usage["outcome"] = "provider_mismatch"
+        raise LLMRequestError(f"Pinned OpenRouter host {upstream!r} but {host!r} answered", usage)
+    if got is not None and got != request_plan.provider_model:
+        usage["outcome"] = "model_mismatch"
+        raise LLMRequestError(f"Requested {request_plan.provider_model!r} but the provider answered with {got!r}", usage)
+
+
+def _transient_openrouter_error(error):
+    """Short label for a transient OpenRouter failure, or None when it must fail at once."""
+    if is_exhausted_quota(error):
+        return None
+    if isinstance(error, APIConnectionError):  # includes APITimeoutError
+        return type(error).__name__
+    status = getattr(error, "status_code", None)
+    if status == 402:
+        body = getattr(error, "body", None)
+        if isinstance(body, dict):
+            body = body.get("error", body)
+        metadata = body.get("metadata") if isinstance(body, dict) else None
+        reason = metadata.get("reason") if isinstance(metadata, dict) else None
+        return "402 in_flight_budget_exhausted" if reason == "in_flight_budget_exhausted" else None
+    if status == 429 or (isinstance(status, int) and status >= 500):
+        return str(status)
+    return None
+
+
+def _body_error(response):
+    """The error object OpenRouter put in an HTTP 200 body (top level or first choice), if any."""
+    choice = response.choices[0] if response.choices else None
+    for holder in (response, choice):
+        error = (getattr(holder, "model_extra", None) or {}).get("error")
+        if isinstance(error, dict):
+            return error
+    return None
+
+
+def _int_or_zero(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _retry_after_seconds(value):
+    """Retry-After as seconds to wait: a number of seconds or an HTTP date."""
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        try:
+            when = email.utils.parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        if when.tzinfo is None:
+            return None
+        return max(0.0, when.timestamp() - time.time())
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
 def _supports_custom_temperature(provider, provider_model):
@@ -742,6 +917,8 @@ def _call_anthropic(client, provider_model, temperature, messages, max_retries, 
                 usage["response_model"] = getattr(response, "model", None)
                 usage["response_id"] = getattr(response, "id", None)
                 check_response_model(usage, request_plan)
+                if content:
+                    _raise_if_incomplete(usage)
             if not content:
                 if request_plan is not None:
                     raise LLMRequestError("Empty response from LLM", usage)
@@ -854,6 +1031,7 @@ def _call_gemini(client, provider_model, temperature, messages, max_retries, req
                 usage["response_model"] = response_data.get("modelVersion")
                 usage["response_id"] = response_data.get("responseId")
                 check_response_model(usage, request_plan)
+                _raise_if_incomplete(usage)
             return {
                 "content": content,
                 "reasoning": None,
