@@ -163,6 +163,12 @@ with publish_figure(ROOT / "docs/figures/my_figure_20261212", inputs=[DECISIONS_
   is kept. Rerun the script after editing that README, because its hash is recorded too.
 - If rendering fails, the existing folder is left unchanged.
 
+Simulation output (anything under `data/json/`, and results, checkpoint or error files)
+is refused as an input, both by `publish_figure` and by CI's check of version 3 records.
+Files that git ignores may not be saved into the folder, because CI would never see them.
+Input hashes are checked when the figure is saved, not afterwards. If an input table is
+regenerated, rerun the scripts that use it.
+
 The record lists what the script declared. It cannot detect an input that was left out, so
 review still has to compare `inputs=` and `runs=` with what the code reads.
 

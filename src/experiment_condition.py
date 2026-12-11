@@ -303,6 +303,12 @@ def check_pooled_conditions(conditions_by_path, pools, allowed_differences=None)
     return per_pool, cross
 
 
+def simulation_output_path(path):
+    """True for anything a simulation writes (finals, results, checkpoints): those go through runs=."""
+    path = str(path).replace("\\", "/")
+    return "data/json/" in path or path.endswith(NON_FINAL_SUFFIXES)
+
+
 def validate_input_files(inputs):
     if not isinstance(inputs, list) or not inputs:
         raise ConditionMismatchError("Provenance inputs must be a non-empty list of files")
@@ -311,6 +317,8 @@ def validate_input_files(inputs):
             raise ConditionMismatchError("Every input file needs a path and SHA-256")
         if "recorded_in" not in item:
             raise ConditionMismatchError("Every input file needs recorded_in (a provenance.json, or null when its runs are unrecorded)")
+        if simulation_output_path(item["path"]):
+            raise ConditionMismatchError(f"{item['path']} is simulation output: record it as a run (version 2), not an input file")
     if len({item["path"] for item in inputs}) != len(inputs):
         raise ConditionMismatchError("Duplicate input file in output provenance")
 
