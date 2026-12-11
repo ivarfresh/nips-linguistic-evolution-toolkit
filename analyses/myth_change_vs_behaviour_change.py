@@ -121,7 +121,7 @@ def exact_perm_spearman(x, y):
 def family_table(a):
     run = a.groupby(["dataset", "family", "kind", "task_order", "run_id"]).agg(
         self_change=("self_change", "mean"), style_drift=("style_drift", "mean"),
-        abs_change=("abs_change", "mean"), send_change=("send_change", "mean"),
+        abs_change=("abs_change", "mean"), send_change=("send_change", "mean"), early_send=("early", "mean"),
         mean_send=("mean_send", "mean"), at_max=("at_max", "mean"))
     cell = run.groupby(["dataset", "family", "kind", "task_order"]).mean()
     fam = cell.groupby(["dataset", "family"]).mean()
@@ -138,6 +138,7 @@ def family_table(a):
 def family_tests(fam):
     rows = []
     subsets = {"all six": fam, "no ceiling-locked": fam[fam.at_max < CEILING_LOCK],
+               "also without Opus (post hoc)": fam[(fam.at_max < CEILING_LOCK) & (fam.family != "Opus")],
                "September only": fam[fam.dataset == "september"], "frontier only": fam[fam.dataset == "frontier"]}
     for sub_name, f in subsets.items():
         for myth in ["self_change", "style_drift"]:
@@ -152,6 +153,33 @@ def family_tests(fam):
                                  exact_p=p, orderings=n_perm,
                                  loo_min=min(loo) if loo else np.nan, loo_max=max(loo) if loo else np.nan))
     return pd.DataFrame(rows)
+
+
+def bootstrap_family_order(run, families, n=2000, seed=0):
+    """Resample runs within each family x cell, recompute family means and the family rho."""
+    rng = np.random.default_rng(seed)
+    r = run.reset_index()
+    r = r[r.family.isin(families)]
+    cells = {k: g for k, g in r.groupby(["family", "kind", "task_order"])}
+    out = []
+    for _ in range(n):
+        means = {}
+        for (fam, kind, order), g in cells.items():
+            s = g.iloc[rng.integers(0, len(g), len(g))]
+            means.setdefault(fam, []).append(s[["self_change", "style_drift", "abs_change"]].mean())
+        f = pd.DataFrame({fam: pd.concat(v, axis=1).mean(axis=1) for fam, v in means.items()}).T
+        row = {m: stats.spearmanr(f[m], f.abs_change).statistic for m in ["self_change", "style_drift"]}
+        if {"Sol", "Sonnet"} <= set(f.index):
+            row["sol_gt_sonnet_play"] = float(f.loc["Sol", "abs_change"] > f.loc["Sonnet", "abs_change"])
+        out.append(row)
+    b = pd.DataFrame(out)
+    res = {"families": "+".join(families), "n_boot": n}
+    for m in ["self_change", "style_drift"]:
+        res[f"{m}_share_rho_eq_-1"] = float((b[m] <= -1 + 1e-9).mean())
+        res[f"{m}_share_rho_lt_0"] = float((b[m] < 0).mean())
+    if "sol_gt_sonnet_play" in b:
+        res["share_sol_play_change_gt_sonnet"] = b.sol_gt_sonnet_play.mean()
+    return res
 
 
 def cluster_boot_spearman(df, x, y, cluster, n=2000, seed=0):
@@ -237,6 +265,8 @@ def main():
     tests = family_tests(fam)
     within = within_family(run)
     cells = cell_level(cell)
+    unlocked = fam[fam.at_max < CEILING_LOCK].family.tolist()
+    boot = pd.DataFrame([bootstrap_family_order(run, unlocked)])
     pd.set_option("display.width", 200)
     with publish_figure(OUTPUT, inputs=inputs) as out:
         fam.round(4).to_csv(out / "family_summary.csv", index=False)
@@ -245,12 +275,14 @@ def main():
         tests.round(4).to_csv(out / "family_tests.csv", index=False)
         within.round(4).to_csv(out / "within_family_run_level.csv", index=False)
         cells.round(4).to_csv(out / "within_family_cell_level.csv", index=False)
+        boot.round(4).to_csv(out / "bootstrap_family_order.csv", index=False)
         plot(fam, out)
     print(fam.round(3).to_string())
     print(fam_sd[["dataset", "family", "self_change", "style_drift", "abs_change"]].round(3).to_string())
     print(tests.round(3).to_string())
     print(within.round(3).to_string())
     print(cells.round(3).to_string())
+    print(boot.T.to_string())
 
 
 if __name__ == "__main__":
