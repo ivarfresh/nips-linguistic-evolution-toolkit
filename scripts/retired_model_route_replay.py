@@ -248,6 +248,7 @@ def main():
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--summarize", action="store_true")
+    ap.add_argument("--kinds", default="", help="comma-separated subset, in run order, e.g. game,later_myth")
     ap.add_argument("--limit", type=int, default=0, help="only the first N prompts (smoke)")
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
@@ -262,6 +263,8 @@ def main():
         json.dump(prompts, open(plan_path, "w"), indent=1)
     if a.summarize:
         return summarize(out, prompts)
+    if a.kinds:
+        prompts = [p for k in a.kinds.split(",") for p in prompts if p["kind"] == k]
     if a.limit:
         prompts = prompts[: a.limit]
     est = sum(cost(load_call(p)[1]) for p in prompts) * REPEATS
