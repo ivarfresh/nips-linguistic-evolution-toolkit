@@ -1,3 +1,19 @@
+### 2026-12-11 — Result: Sonnet 4.5 via OpenRouter → Amazon Bedrock matches recorded runs
+**Time:** 2.5h
+
+Result: Claude Sonnet 4.5 (retired on Anthropic's API 2026-11-30) still runs through OpenRouter,
+whose only host for it is Amazon Bedrock. Replay of 100 recorded calls, each sent twice with the
+exact recorded messages and the unchanged profile (thinking 8192, cap 64000, default temperature):
+200/200 answered by Bedrock, no refusals, $3.00. Game decisions 3.34 (±1.46) recorded vs 3.23
+(±1.48) Bedrock; gap to the recorded answer $0.14, between two Bedrock answers $0.27. Myth
+classifier 0.56 (embeddings) / 0.54 (words) recorded-vs-Bedrock, 0.51 / 0.61 Bedrock-vs-Bedrock.
+The route is pinned in `llm_settings` (`upstream: amazon-bedrock`, no fallback; wrong host or
+model fails the call). Report: `docs/research/sonnet45_bedrock_route_20261211/README.md`.
+
+Why: Ed's frozen-myth read-only ablation (meeting 2026-12-11) needs Sonnet 4.5. Rejected: own
+AWS account (AWS bars new customers from Legacy models; no account we can use had called it).
+Caveat: small sample; rules out a large shift only. Bedrock EOL 2027-04-08.
+
 ### 2026-11-29 — Result: write-without-reading and read-without-writing decomposition (154 runs)
 
 **Time:** ~4 hours (protocol implementation, 148 main runs + 6 R2-start sensitivity runs, audits, figures).
