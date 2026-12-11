@@ -153,11 +153,20 @@ def mean_sd(xs):
 
 
 def summarize(out, prompts):
-    rows = {}
+    rows, attempts = {}, []
     for line in open(out / "responses.jsonl"):
         r = json.loads(line)
-        rows.setdefault(r["id"], {})[r["rep"]] = r["result"]
+        attempts.append(r["result"])
+        rows.setdefault(r["id"], {})[r["rep"]] = r["result"]  # last attempt per call is the final answer
     S = {"calls": sum(len(v) for v in rows.values())}
+    # Every attempt, including failures later retried: a wrong host must not vanish behind a retry.
+    S["all_attempts"] = {
+        "n": len(attempts),
+        "outcomes": {str(o): sum(1 for x in attempts if x.get("outcome") == o) for o in {x.get("outcome") for x in attempts}},
+        "hosts_seen": sorted({str(x.get("response_provider")) for x in attempts}),
+        "http_402_budget": sum(1 for x in attempts if "402" in (x.get("error") or "")),
+        "provider_or_model_mismatch": sum(1 for x in attempts if x.get("outcome") in ("provider_mismatch", "model_mismatch")),
+    }
     allres = [x for v in rows.values() for x in v.values()]
     S["errors"] = sum(1 for x in allres if x.get("error"))
     S["outcomes"] = {o: sum(1 for x in allres if x.get("outcome") == o) for o in {x.get("outcome") for x in allres}}
@@ -176,7 +185,7 @@ def summarize(out, prompts):
         if a0 is not None and b0 is not None:
             new_vs_new.append(abs(a0 - b0)); same_new += a0 == b0
     S["game"] = {
-        "recorded_decision": mean_sd(rec_vals), "bedrock_decision": mean_sd(new_vals),
+        "recorded_decision (sends and returns pooled)": mean_sd(rec_vals), "bedrock_decision (sends and returns pooled)": mean_sd(new_vals),
         "abs_gap_recorded_vs_bedrock": mean_sd(rec_vs_new), "abs_gap_bedrock_vs_bedrock": mean_sd(new_vs_new),
         "identical_recorded_vs_bedrock": f"{same_rec}/{len(rec_vs_new)}",
         "identical_bedrock_vs_bedrock": f"{same_new}/{len(new_vs_new)}",

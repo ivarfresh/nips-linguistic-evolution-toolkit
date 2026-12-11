@@ -339,7 +339,7 @@ def check_response_model(usage, request_plan):
         return usage
     expected = request_plan.provider_model
     got = usage.get("response_model")
-    upstream = request_plan.as_dict()["policy"].get("upstream")
+    upstream = request_plan.as_dict().get("policy", {}).get("upstream")
     if upstream is not None:
         # A pinned OpenRouter host must be the one that answered, and must name the
         # requested model. OpenRouter reports the host by display name ("Amazon Bedrock").
@@ -565,7 +565,12 @@ def _call_openai_compatible(
                         "output_tokens": getattr(response.usage, "completion_tokens", None),
                         "reasoning_tokens": _reasoning_token_count(response.usage),
                     }
-                    raise LLMRequestError("Empty response from LLM", _request_usage(usage, request_plan, finish))
+                    usage = _request_usage(usage, request_plan, finish)
+                    usage["response_model"] = getattr(response, "model", None)
+                    usage["response_id"] = getattr(response, "id", None)
+                    if provider == "openrouter":
+                        usage["response_provider"] = (getattr(response, "model_extra", None) or {}).get("provider")
+                    raise LLMRequestError("Empty response from LLM", usage)
                 raise ValueError("Empty response from LLM")
 
             reasoning = None

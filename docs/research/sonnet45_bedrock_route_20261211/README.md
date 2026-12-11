@@ -37,11 +37,13 @@ pinned plan). Two Bedrock answers per prompt give the sampling-noise floor.
 ## Result
 
 All 200 calls were answered by `Amazon Bedrock` as `anthropic/claude-sonnet-4.5`, finished
-normally, with no refusals or empty answers. Spend was $3.00.
+normally, with no refusals or empty answers. Spend was $3.00. Counting every attempt (477,
+including retries), the only failures were 277 OpenRouter credit holds (HTTP 402); no attempt came
+from another host or model.
 
 | | Recorded (Anthropic API) | Bedrock | Bedrock, 2nd sample |
 |---|---|---|---|
-| Game decision, $ (n=30) | 3.34 (±1.46) | 3.23 (±1.48) | |
+| Game decision, $ (n=30; 18 sends, 12 returns pooled) | 3.34 (±1.46) | 3.23 (±1.48) | |
 | Myth length, words (n=70) | 207.70 (±6.29) | 207.64 (±6.18) | 206.61 (±5.94) |
 
 | Same prompt, two answers | Recorded vs Bedrock | Bedrock vs Bedrock |
