@@ -388,3 +388,14 @@ def test_plans_without_upstream_are_unchanged():
     plan = plan_for(provider="openrouter", reasoning={"reasoning": {"enabled": False}})
     assert "upstream" not in plan.as_dict()["policy"]
     assert plan.parameters["provider"] == {"require_parameters": True}
+
+
+def test_top_p_is_sent_explicitly_and_validated():
+    block = settings(provider="openrouter", reasoning={"reasoning": {"max_tokens": 8192}}, cap=64000)
+    assert resolve_request_plan(SONNET45, {**block, "top_p": 0.99}, DIRECT_MODEL_ALIASES).parameters["top_p"] == 0.99
+    assert "top_p" not in resolve_request_plan(SONNET45, block, DIRECT_MODEL_ALIASES).parameters
+    for bad in (0, 1.1, "0.99", True, float("nan")):
+        with pytest.raises(LLMSettingsError, match="top_p"):
+            resolve_request_plan(SONNET45, {**block, "top_p": bad}, DIRECT_MODEL_ALIASES)
+    with pytest.raises(LLMSettingsError, match="top_p"):
+        resolve_request_plan(SONNET45, {**settings(provider="anthropic", cap=64000), "top_p": 0.99}, DIRECT_MODEL_ALIASES)

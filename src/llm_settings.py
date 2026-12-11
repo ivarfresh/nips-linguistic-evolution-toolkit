@@ -14,7 +14,9 @@ REQUIRED_FIELDS = {"provider", "reasoning", "temperature", "max_output_tokens"}
 # upstream: pin OpenRouter to one host (its provider slug, e.g. "amazon-bedrock"),
 # with no fallback. Used for models the vendor API has retired but a cloud host
 # still serves (Claude Sonnet 4.5 after 2026-11-30 is served by Bedrock only).
-OPTIONAL_FIELDS = {"upstream"}
+# top_p: OpenRouter sends top_p=1 to Bedrock when it is omitted, while Anthropic's own
+# API defaults to 0.99 (since 2025-05-22), so matching an old direct run needs it explicit.
+OPTIONAL_FIELDS = {"upstream", "top_p"}
 UPSTREAM_SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 REASONING_FIELDS = {
     "openai": {"reasoning_effort"},
@@ -48,7 +50,7 @@ def validate_settings(block):
     if not isinstance(block, dict) or not REQUIRED_FIELDS <= set(block) <= REQUIRED_FIELDS | OPTIONAL_FIELDS:
         raise LLMSettingsError(
             "llm_settings must contain exactly provider, reasoning, temperature, "
-            "and max_output_tokens (plus optional upstream for OpenRouter); "
+            "and max_output_tokens (plus optional upstream and top_p for OpenRouter); "
             "use explicit policies rather than environment defaults"
         )
     if not isinstance(block["provider"], str) or block["provider"] not in {*ENDPOINTS, "direct"}:
@@ -58,6 +60,12 @@ def validate_settings(block):
             raise LLMSettingsError("upstream pins an OpenRouter host; it is only valid with provider 'openrouter'")
         if not isinstance(block["upstream"], str) or not UPSTREAM_SLUG.fullmatch(block["upstream"]):
             raise LLMSettingsError("upstream must be an OpenRouter provider slug such as 'amazon-bedrock'")
+    if "top_p" in block:
+        top_p = block["top_p"]
+        if block["provider"] != "openrouter":
+            raise LLMSettingsError("top_p is only supported with provider 'openrouter'")
+        if type(top_p) not in (int, float) or not math.isfinite(top_p) or not 0 < top_p <= 1:
+            raise LLMSettingsError("top_p must be a finite number in (0, 1]")
     if not isinstance(block["reasoning"], dict) or not block["reasoning"]:
         raise LLMSettingsError("reasoning must contain explicit provider-native parameters")
     temperature = block["temperature"]
@@ -150,6 +158,8 @@ def resolve_request_plan(model, block, aliases):
         if provider == "anthropic" and block["temperature"] > 1:
             raise LLMSettingsError("Anthropic temperature must be in [0, 1]")
         parameters["temperature"] = block["temperature"]
+    if "top_p" in block:
+        parameters["top_p"] = block["top_p"]
     cap = block["max_output_tokens"]
     if provider == "anthropic" and cap == "default":
         raise LLMSettingsError("Anthropic requires an explicit positive max_output_tokens")
