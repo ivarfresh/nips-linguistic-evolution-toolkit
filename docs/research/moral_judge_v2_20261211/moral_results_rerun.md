@@ -1,5 +1,14 @@
 # Paper moral analyses rerun with the v2 judge labels (2026-12-11)
 
+> **Update, 2026-12-11 evening.** Qwen has finished (16,654 of 16,799 myths coded; 145 failed calls).
+> The full-corpus Qwen and judges-agree columns are now in `rerun/claims_table.csv` and replace the partial
+> ones discussed below. The within-player null, the placebo result and the flat Gemini share all hold
+> with Qwen. The "Qwen status" text below is kept as history.
+>
+> **Wording.** The placebo contrast shows that copying was *not detected*, not that it is absent. Only about
+> 37% of shown/placebo pairs carry different labels, and an exploratory simulation puts 80% power at
+> roughly 10% exact label copying.
+
 **Headline:** with the new GLM field-based labels, the paper's central moral claim still holds. Within a player, a myth's moral, whether the player read it or wrote it, does not predict the next transfer or return. The new labels also show that the "send" amount a myth recommends does not predict it either. One claim fails: Gemini 3.7 Flash's drop in generous morals (0.59 to 0.38) does not appear under v2. All 160 all-Gemini population myths are generous in both round 1 and round 10, and nearly all recommend sending everything. That fits Gemini's own play: it sends $5 every time. So the paper's example of "a moral is a poor guide to its author's play" now points the other way. The label-share numbers in the supplement change a lot, because v2 defines the labels differently (a myth that says "send part" now counts as cautious). Those numbers need rewriting, not a comparison with the old ones.
 
 - Corpus: September n = 10, 16,800 myth slots (data/analysis/linguistic_n10_20261001/myths.csv).

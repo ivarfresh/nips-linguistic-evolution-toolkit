@@ -263,6 +263,34 @@ def _objectify(sub: pd.DataFrame) -> pd.DataFrame:
     return sub
 
 
+def fit_absorbed(sub: pd.DataFrame, formula: str):
+    """Same OLS fit with the agent dummies removed by demeaning (Frisch-Waugh-Lovell): identical
+    coefficients, and clustered SEs rescaled to the full model's parameter count."""
+    import statsmodels.api as sm
+    from patsy import dmatrices
+    if "+ C(run_agent)" not in formula:
+        print("  fit skipped: no agent effects to absorb")
+        return None
+    y, x = dmatrices(formula.replace("+ C(run_agent)", ""), sub, return_type="dataframe")
+    x = x.drop(columns="Intercept")
+    key = sub["run_agent"].to_numpy()
+    y, x = y - y.groupby(key).transform("mean"), x - x.groupby(key).transform("mean")
+    x = x.loc[:, x.abs().max() > 1e-9]
+    k = np.linalg.matrix_rank(x.to_numpy())
+    if k < x.shape[1]:
+        print("  fit skipped: collinear after absorbing agents")
+        return None
+    n, k_full = len(x), k + sub["run_agent"].nunique()
+    f = sm.OLS(y.iloc[:, 0], x).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(sub.run_id)[0]})
+    from types import SimpleNamespace
+    from scipy import stats
+    bse = f.bse * np.sqrt((n - k) / (n - k_full))
+    z = stats.norm.ppf(0.975)
+    ci = pd.DataFrame({0: f.params - z * bse, 1: f.params + z * bse})
+    return SimpleNamespace(params=f.params, bse=bse, conf_int=lambda: ci,
+                           pvalues=pd.Series(2 * stats.norm.sf(np.abs(f.params / bse)), index=f.params.index))
+
+
 def fit(sub: pd.DataFrame, formula: str, keep) -> list[dict]:
     import statsmodels.formula.api as smf
     if sub["run_id"].nunique() < 8:
@@ -272,9 +300,11 @@ def fit(sub: pd.DataFrame, formula: str, keep) -> list[dict]:
         warnings.simplefilter("ignore")
         try:
             f = smf.ols(formula, sub).fit(cov_type="cluster", cov_kwds={"groups": pd.factorize(sub.run_id)[0]})
-        except np.linalg.LinAlgError as err:  # tiny partial subsets can be singular
-            print(f"fit skipped ({err}): {formula[:60]}... n={len(sub)}")
-            return []
+        except np.linalg.LinAlgError as err:  # SVD of the wide agent-dummy matrix can fail to converge
+            print(f"SVD failed ({err}), absorbing agent effects instead: {formula[:60]}... n={len(sub)}")
+            f = fit_absorbed(sub, formula)
+            if f is None:
+                return []
     rows = []
     for term in f.params.index:
         if not keep(term):
