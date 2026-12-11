@@ -22,7 +22,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from analyses._shared import configure_matplotlib  # noqa: E402
+from analyses._shared import configure_matplotlib, publish_figure  # noqa: E402
 import analyses.mixed_model_cooperation_per_round as pr  # noqa: E402
 from analyses.population_ladder_nine_panels import draw_box  # noqa: E402
 
@@ -52,7 +52,7 @@ def draw_rounds(ax, stats, composition) -> None:
     ax.grid(axis="y", alpha=.22)
 
 
-def plot_send_per_round(decisions: pd.DataFrame) -> None:
+def plot_send_per_round(decisions: pd.DataFrame, out: Path) -> None:
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
 
@@ -71,7 +71,7 @@ def plot_send_per_round(decisions: pd.DataFrame) -> None:
     fig.supylabel("Send fraction (sent / $5)", fontsize=11.5, x=0.004)
     fig.tight_layout(rect=(0.015, 0.045, 1, 1), h_pad=1.6, w_pad=0.8)
     for ext in ("png", "pdf"):
-        fig.savefig(OUTPUT / f"dyad_send_per_round.{ext}", dpi=200, bbox_inches="tight")
+        fig.savefig(out / f"dyad_send_per_round.{ext}", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -79,7 +79,6 @@ def main() -> None:
     import matplotlib.pyplot as plt
 
     configure_matplotlib()
-    OUTPUT.mkdir(parents=True, exist_ok=True)
     decisions = pd.read_csv(DECISIONS)
     if decisions["path"].nunique() != EXPECTED_RUNS:
         raise SystemExit("Unexpected run count in the n = 10 dyad table")
@@ -95,10 +94,11 @@ def main() -> None:
         axrow[0].set_ylabel(row_label, fontsize=11, fontweight="bold", labelpad=10)
     fig.supylabel("Resources per agent", fontsize=11.5, x=0.004)
     fig.tight_layout(rect=(0.015, 0, 1, 1), h_pad=1.6, w_pad=0.8)
-    for ext in ("png", "pdf"):
-        fig.savefig(OUTPUT / f"dyad_resources_boxplots.{ext}", dpi=200, bbox_inches="tight")
-    plt.close(fig)
-    plot_send_per_round(decisions)
+    with publish_figure(OUTPUT, inputs=[DECISIONS]) as out:
+        for ext in ("png", "pdf"):
+            fig.savefig(out / f"dyad_resources_boxplots.{ext}", dpi=200, bbox_inches="tight")
+        plt.close(fig)
+        plot_send_per_round(decisions, out)
 
 
 if __name__ == "__main__":
