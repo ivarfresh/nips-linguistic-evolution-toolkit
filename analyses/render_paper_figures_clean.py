@@ -19,6 +19,7 @@ Usage: python3 analyses/render_paper_figures_clean.py --out ~/Downloads/no_title
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import inspect
 import os
@@ -26,6 +27,7 @@ import re
 from pathlib import Path
 import runpy
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -141,6 +143,18 @@ def savefig(self, fname, *args, **kwargs):
 
 
 Figure.suptitle, Figure.text, Axes.set_title, Figure.savefig = no_suptitle, text, set_title, savefig
+
+
+@contextlib.contextmanager
+def scratch_publish(directory, **_sources):
+    """Stand-in for analyses._shared.publish_figure: this renderer writes to --out, not docs/figures."""
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(dir=SCRATCH))
+    yield folder
+
+
+import analyses._shared  # noqa: E402
+analyses._shared.publish_figure = scratch_publish
 
 
 def run_script(path: str, argv: list[str], targets: dict[str, str], drop_axes_titles: bool = False,
