@@ -225,12 +225,17 @@ def analyze(judges: list[str]) -> None:
         f["label"] = [derive_label(r) for r in f[["send", "return", "conditionality", "noise", "unclear"]].to_dict("records")]
         assert (f.label.fillna("none") == f.derived_label.fillna("none")).all(), "label rule mismatch"
         lab[j] = f
-    if len(judges) == 2:
-        both = lab[judges[0]].index.intersection(lab[judges[1]].index)
-        a, b = (lab[j].loc[both] for j in judges)
-        agree = {c: (a[c].astype(str) == b[c].astype(str)).mean() for c in ["send", "return", "conditionality", "label"]}
-        lines += [f"## Judges agree ({judges[0]} vs {judges[1]}, {len(both)} of {len(myths)} founding myths answered by both)\n",
-                  pd.Series(agree).round(2).to_frame("same answer").to_markdown(), "\n"]
+    from itertools import combinations
+    for j1, j2 in combinations(judges, 2):
+        both = lab[j1].index.intersection(lab[j2].index)
+        a, b = lab[j1].loc[both], lab[j2].loc[both]
+        fam = myths.set_index("myth_id").family.loc[both]
+        same = {c: (a[c].astype(str) == b[c].astype(str)) for c in ["send", "return", "conditionality", "label"]}
+        tab = pd.DataFrame({c: [v.mean(), v[fam != "Gemini"].mean()] for c, v in same.items()},
+                           index=["all myths", "GPT and Sonnet myths only"]).T
+        lines += [f"## Judges agree ({j1} vs {j2}, {len(both)} of {len(myths)} founding myths answered by both)\n",
+                  "Gemini myths almost always say 'give everything', so every judge agrees on them; the second column "
+                  "leaves them out.\n", tab.round(2).to_markdown(), "\n"]
 
     for j in judges:
         L = lab[j].reindex(myths.myth_id)
