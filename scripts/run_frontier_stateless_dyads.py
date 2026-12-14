@@ -50,7 +50,7 @@ def plan():
                 gp = {k for k in set(a["game_params"]) | set(b["game_params"]) if a["game_params"].get(k) != b["game_params"].get(k)}
                 require(gp == {"chat_memory_mode"} and a["game_params"]["chat_memory_mode"] == "stateless", name, i, sorted(gp))
                 require(c["request_plan"].as_dict() == twin["request_plan"].as_dict(), name, i, "request plan differs from twin")
-                require("{last_myth}" not in a["myth_writing_later_rounds"], name, "own myth in myth prompt")
+                require(shape == "game" or "{last_myth}" not in a["myth_writing_later_rounds"], name, "own myth in myth prompt")
                 require("{last_round_sent}" in a["trust_game_later_investor"] and "{last_round_sent}" in a["trust_game_later_trustee"],
                         name, "game prompts lack the last-round recap")
                 jobs.append({"name": name, "index": i, "combo": c, "size": 2, "shape": shape,
