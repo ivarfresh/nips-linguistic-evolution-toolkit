@@ -1,3 +1,30 @@
+### 2026-12-14 — Result: without memory, game-only trust decays and the opener stops mattering (n = 20)
+**Time:** 0.5 h
+
+We added 14 more game-only Opus 5 + Sol dyad replicates per version ($2.41), bringing it to n = 20 each.
+- Without memory, sends fall from 0.85 to 0.67 of the maximum (rounds 1–3 → 8–10, p = 0.001). With memory they
+  hold (0.81 → 0.85).
+- Resources: 61.2 (±4.1) without vs 66.7 (±8.7) with memory, lower in 15/20 twin pairs (p = 0.027).
+- With memory, the opener sets the level: Opus first 72.0 vs Sol first 61.4 (p = 0.037). Without memory, there is
+  no opener effect (61.5 vs 61.0).
+- Details: docs/research/frontier_stateless_dyads_20261214/README.md, PR #65.
+
+### 2026-12-14 — Result: no-memory Opus 5 + GPT-5.6 Sol dyads do not transmit more
+**Time:** 2.0 h
+
+Removing memory does not free the myths to do more work. We ran 18 stateless twins of the
+2026-09-28 main-frontier Opus 5 + Sol dyads ($7.92), each with the same replicate, noise and
+model settings. Agents get no chat memory, the full last-round game recap, and only the
+partner's myth in the myth prompt.
+- Partner word borrowing above chance falls: 0.050 (±0.044) → 0.014 (±0.007), lower in 11/12
+  twins (p = 0.003). Memory looks like the channel that carries partner words (three rounds
+  of exposure), not a competitor.
+- Morals shift from "return more than half" to "half" (Qwen 0.61 → 0.29, DeepSeek 0.64 → 0.37).
+  Actual play barely moves and stays near the ceiling.
+- The moral → next-move link is not stronger; the two judges disagree on the within-agent
+  send link.
+- GLM labels pending: Baidu returned 429 upstream. Details: docs/research/frontier_stateless_dyads_20261214/README.md, PR #65.
+
 ### 2026-12-11 — Result: Sonnet 4.5 via OpenRouter → Amazon Bedrock matches recorded runs
 **Time:** 2.5h
 
