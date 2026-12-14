@@ -37,6 +37,14 @@ twin only in those settings.
 | game → myth | 4.59 (±0.23) | 4.79 (±0.14) |
 | myth → game | 5.00 (±0.00) | 4.79 (±0.21) |
 
+**Figures** (`analyses/frontier_stateless_dyads_figures.py`): `docs/figures/frontier_stateless_dyads_20261214/resources_boxplots.png`
+(final resources per agent, one dot per run) and `send_per_round.png` (send fraction per round, mean ± 1 sd).
+Resources, mean (±std): game only 66.2 (±9.2) → 63.8 (±3.0); game → myth 70.9 (±2.3) → 72.9 (±1.4);
+myth → game 75.0 (±0.0) → 72.9 (±2.1). Round by round, game-only play without memory opens at a full send and
+sags to about 0.65 by rounds 5–8; with memory it climbs from 0.77 to 0.90. Both myth orders sit at or near
+the ceiling either way. Round 1 of game only is the same prompt in both versions, so its gap (0.77 vs 1.00)
+is sampling noise and a reminder of how wide n = 6 is.
+
 **Word borrowing falls** (12 myth runs per version, `word_sources_vs_memory.py`, method of
 `analyses/no_self_line_word_sources.py`). Each figure is the share of a new myth's content
 words, averaged per run.
