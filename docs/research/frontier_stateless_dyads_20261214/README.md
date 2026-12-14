@@ -1,0 +1,89 @@
+# No-memory Opus 5 + GPT-5.6 Sol dyads (2026-12-14)
+
+**Question.** With memory, agents lean on their own history. Does that crowd out the
+myths? If so, removing memory should make agents (1) borrow more words from the partner's
+myth and (2) act more in line with their myth's moral on the next move.
+
+**Answer: no on both counts.** Without memory, partner-specific word borrowing *falls*
+(5.0 → 1.4 points above chance), and the moral → next-move link is no stronger. The morals
+themselves change: they shift from "return more than half" to "return half".
+
+## Design
+
+18 runs, $7.92 (`run_receipt.json`). Each run is the exact twin of one 2026-09-28
+main-frontier mixed dyad (same replicate, same noise draws, same model settings). Only memory
+changes:
+
+- no chat memory: every call is the system prompt plus one user message;
+- game prompts state last round's sent / received / returned and the balance;
+- myth prompt: the partner's previous myth plus a one-line summary of the agent's previous
+  game round. The agent's own previous myth and "use your previous myth as inspiration" are
+  removed;
+- game calls in myth orders still show the agent's own latest myth and the partner's myth,
+  so a moral can reach the next send.
+
+3 task orders × 6 replicates; Opus sends first in replicates 0/2/4, Sol in 1/3/5.
+Config: `scripts/build_frontier_stateless_dyads_config.py`; launcher:
+`scripts/run_frontier_stateless_dyads.py`. The launcher checks that each run differs from its
+twin only in those settings.
+
+## Results (n = 6 runs per task order; mean (±std) over runs)
+
+**Play barely moves.** Sends sit near the $5 ceiling in both versions.
+
+| task order | mean send, memory | mean send, no memory |
+|---|---|---|
+| game only | 4.12 (±0.92) | 3.88 (±0.30) |
+| game → myth | 4.59 (±0.23) | 4.79 (±0.14) |
+| myth → game | 5.00 (±0.00) | 4.79 (±0.21) |
+
+**Word borrowing falls** (12 myth runs per version, `word_sources_vs_memory.py`, method of
+`analyses/no_self_line_word_sources.py`). Each figure is the share of a new myth's content
+words, averaged per run.
+
+| source of a new myth's words | memory | no memory |
+|---|---|---|
+| own previous myth only | 0.180 (±0.066) | 0.132 (±0.012) |
+| partner's myth only | 0.114 (±0.049) | 0.098 (±0.009) |
+| chance (an unseen myth by the same model) | 0.064 (±0.009) | 0.084 (±0.005) |
+| **partner, above chance** | **0.050 (±0.044)** | **0.014 (±0.007)** |
+
+Partner borrowing above chance is lower without memory in 11 of 12 twin pairs (paired
+Wilcoxon p = 0.003). It stays above chance in every run, so some transmission survives. Two
+things drive the drop. With memory the partner's myths stay in context for three rounds,
+which means repeated exposure. Without memory, myths drift toward a shared vocabulary (the
+chance line rises from 0.064 to 0.084). So memory looks like the channel that carries
+partner words, not a competitor.
+
+**Morals shift from "more than half" to "half"** (moral judge v2, Qwen and DeepSeek; 240 myths
+per version, `moral_vs_memory.py`).
+
+| share of myths whose moral says "return more than half" | memory | no memory | twins lower | paired Wilcoxon |
+|---|---|---|---|---|
+| Qwen | 0.61 (±0.35) | 0.29 (±0.15) | 9/12 | p = 0.006 |
+| DeepSeek | 0.64 (±0.38) | 0.37 (±0.17) | 9/12 | p = 0.020 |
+
+Both models shift (Qwen: Opus 0.70 → 0.32, Sol 0.52 → 0.27). Actual returns move much less:
+on average 0.45–0.49 of the amount received with memory, 0.38–0.45 without.
+
+**The moral → next-move link is not stronger.** Here "within agent" means comparing an
+agent's myths with its own next moves, not across agents. The send-moral → next-send link is
+similar in both versions (pooled Spearman 0.38–0.55). The within-agent version goes up under
+DeepSeek (0.06 → 0.36) but down under Qwen (0.47 → 0.17), so the judges disagree. The
+return-moral → next-return link weakens without memory (pooled 0.43–0.48 → 0.15–0.21).
+Next-move spread is tiny either way (sd 0.04–0.07 of the maximum), because play is at the
+ceiling. That caps how much any moral can predict.
+
+## Caveats
+
+- n = 12 dyads with myths per version. Paired with the twins, but small.
+- GLM, the main judge in earlier v2 work, was rate-limited upstream on its pinned provider
+  (Baidu, HTTP 429) during this run. The moral results above use Qwen + DeepSeek only. GLM
+  labels will be added when the provider recovers. The cache makes the rerun free for
+  anything already scored.
+- In game → myth order, the no-memory myth prompt summarises the previous round's game, not
+  the one just played.
+- Game prompts in the no-memory runs print unrounded floats (e.g. "6.110000000000001"). The
+  same formatting exists in the with-memory runs' balance line.
+- Judge inputs and outputs: `data/analysis/moral_judge_v2_20261211/frontier_{memory,stateless}_dyad_myths*.csv`
+  (built by `analyses/frontier_stateless_20261214/build_frontier_memory_myths.py`).
