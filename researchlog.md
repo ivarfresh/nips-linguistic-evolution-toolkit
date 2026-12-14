@@ -1,3 +1,14 @@
+### 2026-12-14 — Result: without memory, game-only trust decays and the opener stops mattering (n = 20)
+**Time:** 0.5 h
+
+We added 14 more game-only Opus 5 + Sol dyad replicates per version ($2.41), bringing it to n = 20 each.
+- Without memory, sends fall from 0.85 to 0.67 of the maximum (rounds 1–3 → 8–10, p = 0.001). With memory they
+  hold (0.81 → 0.85).
+- Resources: 61.2 (±4.1) without vs 66.7 (±8.7) with memory, lower in 15/20 twin pairs (p = 0.027).
+- With memory, the opener sets the level: Opus first 72.0 vs Sol first 61.4 (p = 0.037). Without memory, there is
+  no opener effect (61.5 vs 61.0).
+- Details: docs/research/frontier_stateless_dyads_20261214/README.md, PR #65.
+
 ### 2026-12-14 — Result: no-memory Opus 5 + GPT-5.6 Sol dyads do not transmit more
 **Time:** 2.0 h
 
