@@ -5,12 +5,13 @@ Paper Figure 4a/4b style (scripts/analyze_frontier_main_mixed_20260928.py draw,
 analyses/frontier_mixed_dyads_per_round.py line), with two panels: the 18 with-memory main-frontier
 dyads (2026-09-28) and their 18 no-memory twins (scripts/run_frontier_stateless_dyads.py).
 Resources = a run's mean final balance over its two agents; one dot per run, 6 per box.
-Send fraction per round = sent / $5 for that round's sender; lines are the mean over runs, bands ± 1 sd.
+Send fraction per round = sent / $5 for that round's sender; return share = returned / received
+(dotted line: half, an equal split; dashed: one third, where the sender breaks even); lines are the mean over runs, bands ± 1 sd.
 
   python3 analyses/frontier_stateless_dyads_figures.py --memory-root <checkout holding frontier_mixed_main_20260928>
 
 Writes docs/research/frontier_stateless_dyads_20261214/dyad_rounds.csv (the plotted data) and
-docs/figures/frontier_stateless_dyads_20261214/{resources_boxplots,send_per_round}.{png,pdf}.
+docs/figures/frontier_stateless_dyads_20261214/{resources_boxplots,send_per_round,return_per_round}.{png,pdf}.
 No API calls.
 """
 from __future__ import annotations
@@ -56,7 +57,9 @@ def build(memory_root: Path) -> pd.DataFrame:
                 (dy,) = r["dyads"]
                 rows.append({"condition": condition, "task_order": f["task_order"], "replicate_id": f["replicate_id"],
                              "run": Path(f["path"]).stem, "round": int(r["round"]),
-                             "send_fraction": dy["sent_decision"] / ENDOWMENT, "run_resources": resources})
+                             "send_fraction": dy["sent_decision"] / ENDOWMENT,
+                             "return_share": dy["returned_decision"] / dy["received"] if dy["received"] else np.nan,
+                             "run_resources": resources})
     return pd.DataFrame(rows)
 
 
@@ -91,17 +94,20 @@ def plot_boxes(df: pd.DataFrame, out: Path) -> None:
     plt.close(fig)
 
 
-def plot_rounds(df: pd.DataFrame, out: Path) -> None:
+def plot_rounds(df: pd.DataFrame, out: Path, metric: str = "send_fraction") -> None:
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
 
     fig, axes = plt.subplots(1, 2, figsize=(9.6, 4.0), sharex=True, sharey=True)
     for ax, condition in zip(axes, SETS):
         for order, color in zip(TASK_ORDERS, DOT_COLORS):
-            g = df[(df.condition == condition) & (df.task_order == order)].groupby("round").send_fraction
+            g = df[(df.condition == condition) & (df.task_order == order)].groupby("round")[metric]
             x, mean, sd = g.mean().index.to_numpy(), g.mean().to_numpy(), np.nan_to_num(g.std(ddof=1).to_numpy())
             ax.fill_between(x, np.clip(mean - sd, 0, 1), np.clip(mean + sd, 0, 1), color=color, alpha=.13, linewidth=0)
             ax.plot(x, mean, color=color, linewidth=2.2, marker="o", ms=3.5)
+        if metric == "return_share":  # equal split of the tripled amount; sender breaks even
+            ax.axhline(.5, color="#bbbbbb", linewidth=.9, linestyle=":", zorder=0)
+            ax.axhline(1 / 3, color="#bbbbbb", linewidth=.9, linestyle="--", zorder=0)
         ax.set_title(condition, fontsize=12, fontweight="bold")
         ax.set_xticks(range(1, 11))
         ax.set_xlim(.6, 10.4)
@@ -109,12 +115,12 @@ def plot_rounds(df: pd.DataFrame, out: Path) -> None:
         ax.set_xlabel("Round")
         ax.grid(alpha=.2)
         ax.spines[["top", "right"]].set_visible(False)
-    axes[0].set_ylabel("Send fraction (sent / $5)")
+    axes[0].set_ylabel("Send fraction (sent / $5)" if metric == "send_fraction" else "Return share (returned / received)")
     fig.legend([Line2D([], [], color=c, linewidth=2.2, marker="o", ms=4) for c in DOT_COLORS], ORDER_LABELS,
                loc="lower center", ncol=3, frameon=False, fontsize=10.5)
     fig.tight_layout(rect=(0, .08, 1, 1), w_pad=1.2)
     for ext in ("png", "pdf"):
-        fig.savefig(out / f"send_per_round.{ext}", dpi=200, bbox_inches="tight")
+        fig.savefig(out / f"{'send' if metric == 'send_fraction' else 'return'}_per_round.{ext}", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -132,6 +138,7 @@ def main() -> None:
     with publish_figure(FIGURES, inputs=[TABLE]) as out:
         plot_boxes(df, out)
         plot_rounds(df, out)
+        plot_rounds(df, out, "return_share")
 
 
 if __name__ == "__main__":

@@ -45,6 +45,11 @@ sags to about 0.65 by rounds 5–8; with memory it climbs from 0.77 to 0.90. Bot
 the ceiling either way. Round 1 of game only is the same prompt in both versions, so its gap (0.77 vs 1.00)
 is sampling noise and a reminder of how wide n = 6 is.
 
+Returns (`return_per_round.png`, returned / received) tell the same story. In game only without memory, the return
+share slides from 0.45 in round 1 to 0.32 in rounds 7–8, right at the one-third line where the sender only breaks
+even; with memory it holds around 0.37–0.45. So without memory and without myths both sides cool off together.
+In the myth orders returns hold flat in both versions, a little lower without memory (about 0.45 vs 0.48–0.50).
+
 **Word borrowing falls** (12 myth runs per version, `word_sources_vs_memory.py`, method of
 `analyses/no_self_line_word_sources.py`). Each figure is the share of a new myth's content
 words, averaged per run.
