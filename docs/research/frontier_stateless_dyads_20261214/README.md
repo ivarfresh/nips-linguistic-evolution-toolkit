@@ -50,6 +50,23 @@ share slides from 0.45 in round 1 to 0.32 in rounds 7–8, right at the one-thir
 even; with memory it holds around 0.37–0.45. So without memory and without myths both sides cool off together.
 In the myth orders returns hold flat in both versions, a little lower without memory (about 0.45 vs 0.48–0.50).
 
+**Game only at n = 20 per version** (14 more replicates each, $2.41; `analyses/frontier_stateless_game_only_n20.py`,
+figures in `docs/figures/frontier_stateless_game_only_n20_20261214/`). Opus sends first in 10 runs, Sol in 10.
+
+| resources per agent | Opus sent first | Sol sent first | all |
+|---|---|---|---|
+| with memory | 72.0 (±3.7) | 61.4 (±9.2) | 66.7 (±8.7) |
+| no memory | 61.5 (±3.1) | 61.0 (±5.0) | 61.2 (±4.1) |
+
+- No memory ends lower in 15 of 20 twin pairs (paired Wilcoxon p = 0.027).
+- Without memory, sends fall from 0.85 of the maximum in rounds 1–3 to 0.67 in rounds 8–10 (p = 0.001), and returns
+  slide toward the break-even third. With memory, sends hold (0.81 → 0.85, p = 0.18).
+- With memory, the first move sets the level for the whole game: Opus-opened games end 10.6 higher than Sol-opened
+  ones (Mann-Whitney p = 0.037), and both players send more in them. Without memory, who opens makes no difference
+  (0.5, p = 0.85). Every game drifts down to the same level.
+- Round 1 gets the identical prompt in both versions, yet Sol-opened round-1 sends differ by chance (0.68 vs 0.86).
+  So the round-1 level is noisy even at n = 10.
+
 **Word borrowing falls** (12 myth runs per version, `word_sources_vs_memory.py`, method of
 `analyses/no_self_line_word_sources.py`). Each figure is the share of a new myth's content
 words, averaged per run.
