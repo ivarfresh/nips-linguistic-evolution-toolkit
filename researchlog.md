@@ -1,3 +1,19 @@
+### 2026-12-14 — Result: no-memory Opus 5 + GPT-5.6 Sol dyads do not transmit more
+**Time:** 2.0 h
+
+Removing memory does not free the myths to do more work. We ran 18 stateless twins of the
+2026-09-28 main-frontier Opus 5 + Sol dyads ($7.92), each with the same replicate, noise and
+model settings. Agents get no chat memory, the full last-round game recap, and only the
+partner's myth in the myth prompt.
+- Partner word borrowing above chance falls: 0.050 (±0.044) → 0.014 (±0.007), lower in 11/12
+  twins (p = 0.003). Memory looks like the channel that carries partner words (three rounds
+  of exposure), not a competitor.
+- Morals shift from "return more than half" to "half" (Qwen 0.61 → 0.29, DeepSeek 0.64 → 0.37).
+  Actual play barely moves and stays near the ceiling.
+- The moral → next-move link is not stronger; the two judges disagree on the within-agent
+  send link.
+- GLM labels pending: Baidu returned 429 upstream. Details: docs/research/frontier_stateless_dyads_20261214/README.md, PR #65.
+
 ### 2026-12-11 — Result: Sonnet 4.5 via OpenRouter → Amazon Bedrock matches recorded runs
 **Time:** 2.5h
 
