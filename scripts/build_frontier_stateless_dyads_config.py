@@ -32,6 +32,9 @@ SOURCE = ROOT / "config/frontier_rerun_20260918.yaml"
 TARGET = ROOT / "config/frontier_stateless_dyads_20261214.yaml"
 SHAPES = ("game", "game_myth", "myth_game")
 PAIRS = ("opus5_sol", "sol_opus5")
+# Game-only extension (Ivar, 2026-12-14): replicates 6-19 in both versions, same first-sender
+# alternation (Opus first on even ids), so game only reaches n = 20 per version, 10 per opener.
+EXT_REPLICATES = {"opus5_sol": list(range(6, 20, 2)), "sol_opus5": list(range(7, 20, 2))}
 MYTH_TEMPLATE = "myth_writing_later_rounds_directive_stateless_partner_only"
 MYTH_TEMPLATE_TEXT = (
     "Here is the myth the other agent wrote in the previous round:\n"
@@ -50,6 +53,10 @@ def source_name(shape, pair):
 
 def target_name(shape, pair):
     return f"frontier_stateless_dyad_{shape}_{pair}_n3"
+
+
+def ext_name(version, pair):
+    return f"frontier_{version}_dyad_game_{pair}_ext"
 
 
 def stateless_params_name(name):
@@ -75,6 +82,13 @@ def main():
                 arm["id"] = "stateless_partner_only"
                 arm["later"] = MYTH_TEMPLATE
             new_sets[target_name(shape, pair)] = s
+    for pair in PAIRS:
+        memory = copy.deepcopy(cfg["experiment_sets"][source_name("game", pair)])
+        memory["replicate_ids"] = EXT_REPLICATES[pair]
+        stateless = copy.deepcopy(new_sets[target_name("game", pair)])
+        stateless["replicate_ids"] = EXT_REPLICATES[pair]
+        new_sets[ext_name("memory", pair)] = memory
+        new_sets[ext_name("stateless", pair)] = stateless
     # Keep the six with-memory source sets next to the new ones so the launcher can diff them.
     keep = {source_name(shape, pair) for shape in SHAPES for pair in PAIRS}
     cfg["experiment_sets"] = {k: v for k, v in cfg["experiment_sets"].items() if k in keep} | new_sets

@@ -35,13 +35,34 @@ ALLOWED_DIFF = {"game_params", "trust_game_later_investor", "trust_game_later_tr
 EST_PER_DYAD = {"game": 0.088, "game_myth": 0.817, "myth_game": 0.850}
 
 
+EXT_PAIRS = {"opus5_sol": list(range(6, 20, 2)), "sol_opus5": list(range(7, 20, 2))}
+
+
+def cells():
+    """(stateless set, with-memory twin set, shape, replicate ids, twin is a new run)."""
+    out = [(f"frontier_stateless_dyad_{shape}_{pair}_n3", f"frontier_main_mixed_dyad_{shape}_{pair}_n3", shape, ids, False)
+           for shape in SHAPES for pair, ids in PAIRS.items()]
+    out += [(f"frontier_stateless_dyad_game_{pair}_ext", f"frontier_memory_dyad_game_{pair}_ext", "game", ids, True)
+            for pair, ids in EXT_PAIRS.items()]
+    return out
+
+
 def plan():
     jobs = []
-    for shape in SHAPES:
-        for pair, replicate_ids in PAIRS.items():
-            name = f"frontier_stateless_dyad_{shape}_{pair}_n3"
+    for name, twin_name, shape, replicate_ids, twin_is_new in cells():
+        if twin_is_new:
+            # The with-memory extension must equal the recorded main set except for replicate ids.
+            main = _quiet_combinations(twin_name.replace("frontier_memory_dyad_game_", "frontier_main_mixed_dyad_game_").replace("_ext", "_n3"), CONFIG)[0]
+            for i, c in enumerate(_quiet_combinations(twin_name, CONFIG)):
+                a, b = c["comparison_inputs"], main["comparison_inputs"]
+                diff = {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
+                require(diff <= {"replicate_id"}, twin_name, i, sorted(diff))
+                require(c["request_plan"].as_dict() == main["request_plan"].as_dict(), twin_name, "request plan")
+                jobs.append({"name": twin_name, "index": i, "combo": c, "size": 2, "shape": shape,
+                             "path": expected_output_path(c, twin_name, i, OUTPUT)})
+        if True:
             new = _quiet_combinations(name, CONFIG)
-            old = _quiet_combinations(f"frontier_main_mixed_dyad_{shape}_{pair}_n3", CONFIG)
+            old = _quiet_combinations(twin_name, CONFIG)
             require([c["replicate_id"] for c in new] == replicate_ids == [c["replicate_id"] for c in old], name, "replicate ids")
             for i, (c, twin) in enumerate(zip(new, old)):
                 a, b = c["comparison_inputs"], twin["comparison_inputs"]
@@ -55,14 +76,15 @@ def plan():
                         name, "game prompts lack the last-round recap")
                 jobs.append({"name": name, "index": i, "combo": c, "size": 2, "shape": shape,
                              "path": expected_output_path(c, name, i, OUTPUT)})
-    require(len(jobs) == 18 and len({str(j["path"]) for j in jobs}) == 18, f"expected 18 unique jobs, found {len(jobs)}")
+    require(len(jobs) == 46 and len({str(j["path"]) for j in jobs}) == 46, f"expected 46 unique jobs, found {len(jobs)}")
     jobs.sort(key=lambda j: (0 if "myth" in j["shape"] else 1, j["combo"]["replicate_id"], j["name"]))
     return jobs
 
 
 STAGES = {
     "smoke": lambda j: j["name"] == "frontier_stateless_dyad_myth_game_opus5_sol_n3" and j["combo"]["replicate_id"] == 0,
-    "all": lambda j: True,
+    "all": lambda j: not j["name"].endswith("_ext"),
+    "ext": lambda j: j["name"].endswith("_ext"),
 }
 
 
