@@ -51,7 +51,7 @@ even; with memory it holds around 0.37–0.45. So without memory and without myt
 In the myth orders returns hold flat in both versions, a little lower without memory (about 0.45 vs 0.48–0.50).
 
 **Game only at n = 20 per version** (14 more replicates each, $2.41; `analyses/frontier_stateless_game_only_n20.py`,
-figures in `docs/figures/frontier_stateless_game_only_n20_20261214/`). Opus sends first in 10 runs, Sol in 10.
+figures in `docs/figures/frontier_stateless_game_only_n20_20261214/`, plain and `_by_opener`). Opus sends first in 10 runs, Sol in 10.
 
 | resources per agent | Opus sent first | Sol sent first | all |
 |---|---|---|---|
